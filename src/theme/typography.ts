@@ -2,10 +2,10 @@ import { TextStyle } from 'react-native';
 import { colors } from './colors';
 
 export const fonts = {
-  headingSemi: 'Poppins_600SemiBold',
-  headingBold: 'Poppins_700Bold',
-  body: 'Inter_400Regular',
-  bodyMedium: 'Inter_500Medium',
+  headingSemi: 'PlusJakartaSans_600SemiBold',
+  headingBold: 'PlusJakartaSans_700Bold',
+  body: 'DMSans_400Regular',
+  bodyMedium: 'DMSans_500Medium',
 } as const;
 
 export const textStyles = {

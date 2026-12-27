@@ -30,7 +30,7 @@ Heart, epilepsy, arthritis, allergy, digestive, diabetes, kidney, anxiety — ea
 | Framework | **Expo SDK 55** (React 19, React Native 0.83) |
 | Navigation | **React Navigation** — bottom tabs (Home, Dogs, Track, Meds) + stack (onboarding, edit dog, trackers, vet report) |
 | Storage | **expo-sqlite** — dogs + logs (weight, breathing, seizures, meds, mobility, allergy, stool, insulin, glucose, kidney, anxiety) |
-| UI | **Poppins** + **Inter** (`@expo-google-fonts/*`, `expo-font`); shared `Button`, `Card`, theme tokens |
+| UI | **Plus Jakarta Sans** + **DM Sans** (`@expo-google-fonts/*`, `expo-font`); shared `Button`, `Card`, theme tokens |
 | Media | **expo-image-picker**, **expo-file-system** (photos under app documents) |
 | Notifications | **expo-notifications** |
 | PDF | **expo-print**, **expo-sharing** |
@@ -121,7 +121,7 @@ Veterinary healthcare brand palette (calm, approachable):
 | Background | `#F7F3EF` | Sand |
 | Cards | `#FFFFFF` | On mint-tint panels (`#F4FAF8`) in onboarding |
 
-- **Typography:** Poppins (headings), Inter (body)
+- **Typography:** Plus Jakarta Sans (headings), DM Sans (body)
 - Onboarding and edit flows use full-width teal **Next** / **Save** buttons (`Button` variant `onboarding`)
 - Stack screens use a back chevron and white/sand cards
 
