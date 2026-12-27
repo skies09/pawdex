@@ -1,6 +1,12 @@
 /** HTML helpers for vet report PDFs (tables + simple SVG charts). */
 
 import { fromKg } from "./weightUnits";
+import {
+	formatWalkDistance,
+	normalizeWalkDistanceUnit,
+	type WalkDistanceUnit,
+} from "./walkDistanceUnits";
+import { dailyMoodLabel } from "./dailyMood";
 
 const TEAL = "#1F6F78";
 const SAGE = "#9BC4B5";
@@ -369,6 +375,15 @@ export type VetReportData = {
 		severity?: number;
 		createdAt: string;
 	}>;
+	dailyLifeLogs: Array<{
+		createdAt: string;
+		mood?: number | null;
+		walkMinutes?: number | null;
+		walkDistanceKm?: number | null;
+		ateSomethingDifferent?: boolean | null;
+		foodNotes?: string | null;
+		notes?: string | null;
+	}>;
 };
 
 export type VetSectionKey =
@@ -382,7 +397,34 @@ export type VetSectionKey =
 	| "insulin"
 	| "glucose"
 	| "kidney"
-	| "anxiety";
+	| "anxiety"
+	| "dailyLife";
+
+function formatMood(mood?: number | null) {
+	if (mood == null) return "—";
+	return dailyMoodLabel(mood);
+}
+
+function formatFood(ateSomethingDifferent?: boolean | null, foodNotes?: string | null) {
+	if (ateSomethingDifferent == null) return "—";
+	if (!ateSomethingDifferent) return "Usual food";
+	const detail = foodNotes?.trim();
+	return detail ? `Different: ${detail}` : "Something different";
+}
+
+function formatWalk(
+	walkMinutes?: number | null,
+	walkDistanceKm?: number | null,
+	walkDistanceUnit: WalkDistanceUnit = "km",
+) {
+	const parts = [
+		walkMinutes != null ? `${walkMinutes} min` : null,
+		walkDistanceKm != null
+			? formatWalkDistance(walkDistanceKm, walkDistanceUnit)
+			: null,
+	].filter(Boolean);
+	return parts.length ? parts.join(" · ") : "—";
+}
 
 export function buildWeightSection(
 	data: VetReportData,
@@ -727,6 +769,85 @@ export function buildKidneySection(data: VetReportData): string {
 	});
 }
 
+export function buildDailyLifeSection(
+	data: VetReportData,
+	walkDistanceUnit: WalkDistanceUnit = "km",
+): string {
+	const unit = normalizeWalkDistanceUnit(walkDistanceUnit);
+	const moodSeries = chronological(
+		data.dailyLifeLogs
+			.filter((r) => r.mood != null)
+			.map((r) => ({
+				at: r.createdAt,
+				value: r.mood as number,
+			})),
+	).slice(-40);
+	const walkSeries = chronological(
+		data.dailyLifeLogs
+			.filter((r) => r.walkMinutes != null)
+			.map((r) => ({
+				at: r.createdAt,
+				value: r.walkMinutes as number,
+			})),
+	).slice(-40);
+	const chartSeries = moodSeries.length >= 2 ? moodSeries : walkSeries;
+	const chartLabel =
+		moodSeries.length >= 2 ? "How they seem (1 very low – 5 great)" : "Walk time (minutes)";
+	const all = [...data.dailyLifeLogs].sort(
+		(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+	);
+	const differentFoodDays = all.filter((r) => r.ateSomethingDifferent).length;
+	const summary = [
+		...summaryFromValues(
+			moodSeries.map((s) => s.value),
+			"/5",
+			0,
+		).map((item) =>
+			item.label === "Latest"
+				? { ...item, value: formatMood(moodSeries[moodSeries.length - 1]?.value) }
+				: item,
+		),
+		...(walkSeries.length
+			? summaryFromValues(
+					walkSeries.map((s) => s.value),
+					"min",
+					0,
+				).map((item) => ({
+					...item,
+					label: item.label === "Readings" ? "Walks" : `Walk ${item.label.toLowerCase()}`,
+				}))
+			: []),
+		{ label: "Different food", value: String(differentFoodDays) },
+	];
+	return renderSectionBlock({
+		title: "Daily life",
+		ownerNote: "Food changes, walks, and how your dog seemed (1 very low – 5 great).",
+		vetNote:
+			"Owner-recorded daily wellbeing (1–5), walk time/length, and whether food differed from usual.",
+		summary,
+		chartSvg: buildLineChartSvg(
+			chartSeries.map((s) => ({ at: s.at, value: s.value })),
+			{ yLabel: chartLabel },
+		),
+		tableHtml: buildDataTable(
+			[
+				{ header: "Date" },
+				{ header: "How they seem" },
+				{ header: "Walk" },
+				{ header: "Food" },
+				{ header: "Notes" },
+			],
+			all.slice(0, 40).map((r) => [
+				formatReportDate(r.createdAt),
+				formatMood(r.mood),
+				formatWalk(r.walkMinutes, r.walkDistanceKm, unit),
+				formatFood(r.ateSomethingDifferent, r.foodNotes),
+				r.notes?.trim() || "—",
+			]),
+		),
+	});
+}
+
 export function buildAnxietySection(data: VetReportData): string {
 	const series = chronological(
 		data.anxietyLogs
@@ -770,7 +891,7 @@ export function buildAnxietySection(data: VetReportData): string {
 
 type SectionBuilder = (
 	data: VetReportData,
-	options?: { weightUnit?: "kg" | "lb" },
+	options?: { weightUnit?: "kg" | "lb"; walkDistanceUnit?: WalkDistanceUnit },
 ) => string;
 
 const SECTION_BUILDERS: Record<VetSectionKey, SectionBuilder> = {
@@ -785,6 +906,8 @@ const SECTION_BUILDERS: Record<VetSectionKey, SectionBuilder> = {
 	glucose: (data) => buildGlucoseSection(data),
 	kidney: (data) => buildKidneySection(data),
 	anxiety: (data) => buildAnxietySection(data),
+	dailyLife: (data, options) =>
+		buildDailyLifeSection(data, options?.walkDistanceUnit),
 };
 
 export const VET_SECTION_LABELS: Record<VetSectionKey, string> = {
@@ -799,6 +922,7 @@ export const VET_SECTION_LABELS: Record<VetSectionKey, string> = {
 	glucose: "Glucose",
 	kidney: "Kidney & urinary",
 	anxiety: "Anxiety & behaviour",
+	dailyLife: "Daily life",
 };
 
 /**
@@ -817,6 +941,7 @@ export const VET_SECTION_CONDITION: Partial<
 	glucose: "diabetes",
 	kidney: "kidney",
 	anxiety: "anxiety",
+	dailyLife: "dailyLife",
 };
 
 export function isVetSectionEnabled(
@@ -833,8 +958,9 @@ export function buildFullVetReportHtml(
 	data: VetReportData,
 	conditions?: readonly string[] | null,
 	weightUnit: "kg" | "lb" = "kg",
+	walkDistanceUnit: WalkDistanceUnit = "km",
 ): string {
-	const options = { weightUnit };
+	const options = { weightUnit, walkDistanceUnit };
 	const body = (Object.keys(SECTION_BUILDERS) as VetSectionKey[])
 		.filter((key) => isVetSectionEnabled(key, conditions))
 		.map((key) => SECTION_BUILDERS[key](data, options))
@@ -852,6 +978,7 @@ export function buildSectionVetReportHtml(
 	data: VetReportData,
 	conditions?: readonly string[] | null,
 	weightUnit: "kg" | "lb" = "kg",
+	walkDistanceUnit: WalkDistanceUnit = "km",
 ): string {
 	if (!isVetSectionEnabled(section, conditions)) {
 		return wrapDocument({
@@ -863,6 +990,6 @@ export function buildSectionVetReportHtml(
 	return wrapDocument({
 		dogName,
 		subtitle: VET_SECTION_LABELS[section],
-		bodyHtml: SECTION_BUILDERS[section](data, { weightUnit }),
+		bodyHtml: SECTION_BUILDERS[section](data, { weightUnit, walkDistanceUnit }),
 	});
 }

@@ -46,6 +46,11 @@ const CONDITION_OPTIONS: {
 	description: string;
 }[] = [
 	{
+		id: "dailyLife",
+		label: "Daily life",
+		description: "Food, walks, and mood",
+	},
+	{
 		id: "heart",
 		label: "Heart",
 		description: "Heart and breathing issues",

@@ -3,6 +3,7 @@ import type { ConditionTag } from "../types";
 
 /** Brand icons for each health area. */
 export const CONDITION_ICONS: Record<ConditionTag, BrandIconName> = {
+	dailyLife: "dailyLife",
 	heart: "heart",
 	epilepsy: "seizures",
 	arthritis: "arthritis",

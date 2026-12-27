@@ -7,8 +7,9 @@ import React, {
   useState,
 } from 'react';
 import { initDb, getDb } from '../db/database';
-import { ConditionTag, Dog, WeightUnit } from '../types';
+import { ConditionTag, Dog, WalkDistanceUnit, WeightUnit } from '../types';
 import { showAlert } from '../utils/showAlert';
+import { normalizeWalkDistanceUnit } from '../utils/walkDistanceUnits';
 import { normalizeWeightUnit } from '../utils/weightUnits';
 
 type DogContextValue = {
@@ -33,6 +34,7 @@ type DogContextValue = {
       dob?: string | null;
       weightKg?: number | null;
       weightUnit?: WeightUnit;
+      walkDistanceUnit?: WalkDistanceUnit;
       notes?: string | null;
       photoUri?: string | null;
       primaryConditions?: ConditionTag[];
@@ -63,6 +65,7 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dob: row.dob,
         weightKg: row.weightKg,
         weightUnit: normalizeWeightUnit(row.weightUnit),
+        walkDistanceUnit: normalizeWalkDistanceUnit(row.walkDistanceUnit),
         notes: row.notes,
         primaryConditions: row.primaryConditions
           ? (JSON.parse(row.primaryConditions) as string[])
@@ -135,6 +138,7 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           dob,
           weightKg,
           weightUnit: unit,
+          walkDistanceUnit: 'km',
           notes,
           primaryConditions,
         };
@@ -161,6 +165,7 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dob = null,
         weightKg = null,
         weightUnit,
+        walkDistanceUnit,
         notes = null,
         photoUri,
         primaryConditions,
@@ -170,6 +175,7 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dob?: string | null;
         weightKg?: number | null;
         weightUnit?: WeightUnit;
+        walkDistanceUnit?: WalkDistanceUnit;
         notes?: string | null;
         photoUri?: string | null;
         primaryConditions?: ConditionTag[];
@@ -185,15 +191,20 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         weightUnit !== undefined
           ? normalizeWeightUnit(weightUnit)
           : normalizeWeightUnit(dog.weightUnit);
+      const nextWalkUnit =
+        walkDistanceUnit !== undefined
+          ? normalizeWalkDistanceUnit(walkDistanceUnit)
+          : normalizeWalkDistanceUnit(dog.walkDistanceUnit);
       try {
         await database.runAsync(
-          `UPDATE dogs SET name = ?, breed = ?, dob = ?, weightKg = ?, weightUnit = ?, notes = ?, photoUri = ?, primaryConditions = ? WHERE id = ?`,
+          `UPDATE dogs SET name = ?, breed = ?, dob = ?, weightKg = ?, weightUnit = ?, walkDistanceUnit = ?, notes = ?, photoUri = ?, primaryConditions = ? WHERE id = ?`,
           [
             newName,
             breed ?? dog.breed,
             dob ?? dog.dob,
             weightKg ?? dog.weightKg,
             nextUnit,
+            nextWalkUnit,
             notes ?? dog.notes,
             photoUri !== undefined ? photoUri : dog.photoUri,
             primaryConditions !== undefined
@@ -213,6 +224,7 @@ export const DogProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   dob: dob ?? d.dob,
                   weightKg: weightKg ?? d.weightKg,
                   weightUnit: nextUnit,
+                  walkDistanceUnit: nextWalkUnit,
                   notes: notes ?? d.notes,
                   photoUri: photoUri !== undefined ? photoUri : d.photoUri,
                   primaryConditions:

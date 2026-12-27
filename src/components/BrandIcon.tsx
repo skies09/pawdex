@@ -19,6 +19,7 @@ export type BrandIconName =
 	| "kidney"
 	| "anxiety"
 	| "heart"
+	| "dailyLife"
 	| "paw";
 
 const SOURCES: Record<BrandIconName, number> = {
@@ -39,6 +40,7 @@ const SOURCES: Record<BrandIconName, number> = {
 	kidney: require("../../assets/icons/branded/kidney.png"),
 	anxiety: require("../../assets/icons/branded/anxiety.png"),
 	heart: require("../../assets/icons/branded/heart.png"),
+	dailyLife: require("../../assets/icons/branded/daily-life.png"),
 	paw: require("../../assets/icons/branded/paw-simple.png"),
 };
 

@@ -1,4 +1,5 @@
 export type ConditionTag =
+  | 'dailyLife'
   | 'heart'
   | 'epilepsy'
   | 'arthritis'
@@ -9,6 +10,7 @@ export type ConditionTag =
   | 'anxiety';
 
 export type WeightUnit = 'kg' | 'lb';
+export type WalkDistanceUnit = 'km' | 'mi';
 
 export interface Dog {
   id: string;
@@ -19,6 +21,8 @@ export interface Dog {
   weightKg?: number | null;
   /** Preferred unit for entering/displaying weight. Values are still stored as kg. */
   weightUnit?: WeightUnit;
+  /** Preferred unit for walk length. Values are still stored as km. */
+  walkDistanceUnit?: WalkDistanceUnit;
   notes?: string | null;
   primaryConditions?: ConditionTag[];
 }
@@ -191,6 +195,21 @@ export interface AnxietyLog {
   trigger: AnxietyTrigger;
   severity?: number | null;
   durationMinutes?: number | null;
+  createdAt: string;
+  notes?: string | null;
+}
+
+/** 1 = very low … 5 = great */
+export type DailyMood = 1 | 2 | 3 | 4 | 5;
+
+export interface DailyLifeLog {
+  id: string;
+  dogId: string;
+  ateSomethingDifferent?: boolean | null;
+  foodNotes?: string | null;
+  walkMinutes?: number | null;
+  walkDistanceKm?: number | null;
+  mood?: DailyMood | null;
   createdAt: string;
   notes?: string | null;
 }

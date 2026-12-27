@@ -47,6 +47,7 @@ function initialDobParts(dob: string | null | undefined): DobParts {
 }
 
 const CONDITION_OPTIONS: { id: ConditionTag; label: string }[] = [
+	{ id: "dailyLife", label: "Daily life" },
 	{ id: "heart", label: "Heart" },
 	{ id: "epilepsy", label: "Seizures / epilepsy" },
 	{ id: "arthritis", label: "Arthritis & mobility" },

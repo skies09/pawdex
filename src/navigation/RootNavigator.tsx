@@ -21,6 +21,7 @@ import DigestiveScreen from '../screens/DigestiveScreen';
 import DiabetesScreen from '../screens/DiabetesScreen';
 import KidneyScreen from '../screens/KidneyScreen';
 import AnxietyScreen from '../screens/AnxietyScreen';
+import DailyLifeScreen from '../screens/DailyLifeScreen';
 import OnboardingScreen from '../screens/OnboardingScreen';
 import EditDogScreen from '../screens/EditDogScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -50,6 +51,7 @@ export type RootStackParamList = {
   Diabetes: undefined;
   Kidney: undefined;
   Anxiety: undefined;
+  DailyLife: undefined;
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -214,6 +216,11 @@ export default function RootNavigator() {
           name="Anxiety"
           component={AnxietyScreen}
           options={{ title: 'Anxiety & Behaviour', headerShown: false }}
+        />
+        <Stack.Screen
+          name="DailyLife"
+          component={DailyLifeScreen}
+          options={{ title: 'Daily life', headerShown: false }}
         />
       </Stack.Navigator>
     </NavigationContainer>

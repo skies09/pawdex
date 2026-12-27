@@ -19,7 +19,7 @@
 
 ### Condition tags (per dog)
 
-Heart, epilepsy, arthritis, allergy, digestive, diabetes, kidney, anxiety — each unlocks the matching tracker on Home and Track. **Onboarding:** up to 3; **edit dog:** up to 5.
+Daily life, heart, epilepsy, arthritis, allergy, digestive, diabetes, kidney, anxiety — each unlocks the matching tracker on Home and Track. **Onboarding:** up to 3; **edit dog:** up to 5.
 
 ---
 

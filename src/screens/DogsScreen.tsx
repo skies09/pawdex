@@ -26,6 +26,7 @@ import { showConfirm } from '../utils/showAlert';
 import { formatWeight, normalizeWeightUnit } from '../utils/weightUnits';
 
 const CONDITION_LABELS: Record<ConditionTag, string> = {
+  dailyLife: 'Daily life',
   heart: 'Heart',
   epilepsy: 'Seizures / epilepsy',
   arthritis: 'Arthritis & mobility',

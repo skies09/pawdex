@@ -15,6 +15,7 @@ const MIGRATIONS_SQL = `
       dob TEXT,
       weightKg REAL,
       weightUnit TEXT DEFAULT 'kg',
+      walkDistanceUnit TEXT DEFAULT 'km',
       notes TEXT,
       primaryConditions TEXT
     );
@@ -190,6 +191,19 @@ const MIGRATIONS_SQL = `
       notes TEXT,
       FOREIGN KEY(dogId) REFERENCES dogs(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS daily_life_logs (
+      id TEXT PRIMARY KEY NOT NULL,
+      dogId TEXT NOT NULL,
+      ateSomethingDifferent INTEGER,
+      foodNotes TEXT,
+      walkMinutes INTEGER,
+      walkDistanceKm REAL,
+      mood INTEGER,
+      createdAt TEXT NOT NULL,
+      notes TEXT,
+      FOREIGN KEY(dogId) REFERENCES dogs(id) ON DELETE CASCADE
+    );
 `;
 
 async function ensureColumn(
@@ -210,6 +224,7 @@ async function ensureColumn(
 async function runMigrations(database: SQLite.SQLiteDatabase) {
   await database.execAsync(MIGRATIONS_SQL);
   await ensureColumn(database, 'dogs', 'weightUnit', "TEXT DEFAULT 'kg'");
+  await ensureColumn(database, 'dogs', 'walkDistanceUnit', "TEXT DEFAULT 'km'");
 }
 
 /** Open DB asynchronously (required on web before sync APIs). */
@@ -252,6 +267,11 @@ function databaseExecSyncFallback(database: SQLite.SQLiteDatabase) {
   database.execSync(MIGRATIONS_SQL);
   try {
     database.execSync("ALTER TABLE dogs ADD COLUMN weightUnit TEXT DEFAULT 'kg'");
+  } catch {
+    // Column already exists
+  }
+  try {
+    database.execSync("ALTER TABLE dogs ADD COLUMN walkDistanceUnit TEXT DEFAULT 'km'");
   } catch {
     // Column already exists
   }

@@ -64,6 +64,7 @@ type HomeStats = {
 	glucoseCount: number;
 	kidneyCount: number;
 	anxietyCount: number;
+	dailyLifeCount: number;
 };
 
 const defaultStats: HomeStats = {
@@ -80,6 +81,7 @@ const defaultStats: HomeStats = {
 	glucoseCount: 0,
 	kidneyCount: 0,
 	anxietyCount: 0,
+	dailyLifeCount: 0,
 };
 
 const CONDITION_STAT_CONFIG: Record<
@@ -91,6 +93,12 @@ const CONDITION_STAT_CONFIG: Record<
 		screen: keyof RootStackParamList;
 	}
 > = {
+	dailyLife: {
+		label: "Daily life logs",
+		icon: "dailyLife",
+		statKey: "dailyLifeCount",
+		screen: "DailyLife",
+	},
 	heart: {
 		label: "Breathing checks",
 		icon: "heart",
@@ -167,6 +175,7 @@ function useHomeStats(dogId: string | null) {
 					glucoseRows,
 					kidneyRows,
 					anxietyRows,
+					dailyLifeRows,
 				] = await Promise.all([
 					db.getAllAsync<any>(
 						"SELECT weightKg FROM weight_logs WHERE dogId = ? ORDER BY datetime(createdAt) DESC LIMIT 5",
@@ -212,6 +221,10 @@ function useHomeStats(dogId: string | null) {
 						"SELECT id FROM anxiety_logs WHERE dogId = ?",
 						[dogId],
 					),
+					db.getAllAsync<any>(
+						"SELECT id FROM daily_life_logs WHERE dogId = ?",
+						[dogId],
+					),
 				]);
 				const weightCountResult = await db.getFirstAsync<{ n: number }>(
 					"SELECT COUNT(*) as n FROM weight_logs WHERE dogId = ?",
@@ -238,6 +251,7 @@ function useHomeStats(dogId: string | null) {
 					glucoseCount: (glucoseRows || []).length,
 					kidneyCount: (kidneyRows || []).length,
 					anxietyCount: (anxietyRows || []).length,
+					dailyLifeCount: (dailyLifeRows || []).length,
 				});
 			} catch {
 				setStats(defaultStats);

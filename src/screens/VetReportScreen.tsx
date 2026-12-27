@@ -25,6 +25,10 @@ import {
 import { shareVetReportPdf } from "../utils/shareVetReportPdf";
 import { showAlert } from "../utils/showAlert";
 import { formatWeight, normalizeWeightUnit } from "../utils/weightUnits";
+import {
+	formatWalkDistance,
+	normalizeWalkDistanceUnit,
+} from "../utils/walkDistanceUnits";
 
 type ReportData = {
 	weightLogs: Array<{
@@ -72,6 +76,15 @@ type ReportData = {
 		severity?: number;
 		createdAt: string;
 	}>;
+	dailyLifeLogs: Array<{
+		createdAt: string;
+		mood?: number | null;
+		walkMinutes?: number | null;
+		walkDistanceKm?: number | null;
+		ateSomethingDifferent?: boolean | null;
+		foodNotes?: string | null;
+		notes?: string | null;
+	}>;
 };
 
 const defaultReport: ReportData = {
@@ -86,6 +99,7 @@ const defaultReport: ReportData = {
 	glucoseReadings: [],
 	kidneyLogs: [],
 	anxietyLogs: [],
+	dailyLifeLogs: [],
 };
 
 function formatDate(iso: string) {
@@ -134,6 +148,7 @@ const VetReportScreen: React.FC = () => {
 				glucoseRows,
 				kidneyRows,
 				anxietyRows,
+				dailyLifeRows,
 			] = await Promise.all([
 				db.getAllAsync<any>(
 					"SELECT weightKg, createdAt, note FROM weight_logs WHERE dogId = ? ORDER BY datetime(createdAt) DESC LIMIT 100",
@@ -177,6 +192,10 @@ const VetReportScreen: React.FC = () => {
 				),
 				db.getAllAsync<any>(
 					"SELECT trigger, severity, createdAt FROM anxiety_logs WHERE dogId = ? ORDER BY datetime(createdAt) DESC LIMIT 50",
+					[dogId],
+				),
+				db.getAllAsync<any>(
+					"SELECT createdAt, mood, walkMinutes, walkDistanceKm, ateSomethingDifferent, foodNotes, notes FROM daily_life_logs WHERE dogId = ? ORDER BY datetime(createdAt) DESC LIMIT 50",
 					[dogId],
 				),
 			]);
@@ -235,6 +254,16 @@ const VetReportScreen: React.FC = () => {
 					severity: r.severity,
 					createdAt: r.createdAt,
 				})),
+				dailyLifeLogs: (dailyLifeRows || []).map((r: any) => ({
+					createdAt: r.createdAt,
+					mood: r.mood,
+					walkMinutes: r.walkMinutes,
+					walkDistanceKm: r.walkDistanceKm,
+					ateSomethingDifferent:
+						r.ateSomethingDifferent == null ? null : !!r.ateSomethingDifferent,
+					foodNotes: r.foodNotes,
+					notes: r.notes,
+				})),
 			});
 		} catch {
 			setData(defaultReport);
@@ -260,6 +289,7 @@ const VetReportScreen: React.FC = () => {
 				data,
 				currentDog.primaryConditions,
 				normalizeWeightUnit(currentDog.weightUnit),
+				normalizeWalkDistanceUnit(currentDog.walkDistanceUnit),
 			);
 			await shareVetReportPdf(
 				html,
@@ -282,6 +312,7 @@ const VetReportScreen: React.FC = () => {
 				data,
 				currentDog.primaryConditions,
 				normalizeWeightUnit(currentDog.weightUnit),
+				normalizeWalkDistanceUnit(currentDog.walkDistanceUnit),
 			);
 			await shareVetReportPdf(
 				html,
@@ -301,6 +332,7 @@ const VetReportScreen: React.FC = () => {
 	const showDiabetes = isVetSectionEnabled("insulin", conditions);
 	const showKidney = isVetSectionEnabled("kidney", conditions);
 	const showAnxiety = isVetSectionEnabled("anxiety", conditions);
+	const showDailyLife = isVetSectionEnabled("dailyLife", conditions);
 
 	const hasAnyData =
 		data.weightLogs.length > 0 ||
@@ -313,7 +345,8 @@ const VetReportScreen: React.FC = () => {
 		(showDiabetes &&
 			(data.insulinLogs.length > 0 || data.glucoseReadings.length > 0)) ||
 		(showKidney && data.kidneyLogs.length > 0) ||
-		(showAnxiety && data.anxietyLogs.length > 0);
+		(showAnxiety && data.anxietyLogs.length > 0) ||
+		(showDailyLife && data.dailyLifeLogs.length > 0);
 
 	return (
 		<>
@@ -691,6 +724,55 @@ const VetReportScreen: React.FC = () => {
 												handleDownloadSection(
 													"anxiety",
 													"Anxiety",
+												)
+											}
+											style={styles.blockDownloadButton}
+											activeOpacity={0.8}
+										>
+											<Text style={styles.blockDownloadText}>
+												Download PDF
+											</Text>
+										</TouchableOpacity>
+									</View>
+								)}
+								{showDailyLife && data.dailyLifeLogs.length > 0 && (
+									<View style={styles.block}>
+										<Text style={styles.blockTitle}>
+											Daily life
+										</Text>
+										<Text style={styles.blockCount}>
+											{data.dailyLifeLogs.length} logs
+										</Text>
+										{data.dailyLifeLogs.slice(0, 5).map((r, i) => (
+											<Text key={i} style={styles.blockRow}>
+												{formatDate(r.createdAt)}
+												{r.mood != null ? ` – mood ${r.mood}/5` : ""}
+												{r.walkMinutes != null
+													? ` · ${r.walkMinutes} min walk`
+													: ""}
+												{r.walkDistanceKm != null
+													? ` · ${formatWalkDistance(
+															r.walkDistanceKm,
+															normalizeWalkDistanceUnit(
+																currentDog?.walkDistanceUnit,
+															),
+														)}`
+													: ""}
+												{r.ateSomethingDifferent
+													? " · different food"
+													: ""}
+											</Text>
+										))}
+										{data.dailyLifeLogs.length > 5 && (
+											<Text style={styles.blockMore}>
+												+{data.dailyLifeLogs.length - 5} more in PDF
+											</Text>
+										)}
+										<TouchableOpacity
+											onPress={() =>
+												handleDownloadSection(
+													"dailyLife",
+													"Daily life",
 												)
 											}
 											style={styles.blockDownloadButton}
