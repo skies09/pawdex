@@ -6,13 +6,11 @@ import {
 	TextInput,
 	TouchableOpacity,
 	ScrollView,
-	Alert,
 	Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useDogContext } from "../context/DogContext";
@@ -37,6 +35,8 @@ import {
 	toKg,
 	type WeightUnit,
 } from "../utils/weightUnits";
+import { persistDogPhoto } from "../utils/persistDogPhoto";
+import { showAlert } from "../utils/showAlert";
 
 function defaultDobParts(): DobParts {
 	return { year: new Date().getFullYear() - 2, month: 0, day: 0 };
@@ -162,7 +162,7 @@ const EditDogScreen: React.FC<Props> = ({ route, navigation }) => {
 		const { status } =
 			await ImagePicker.requestMediaLibraryPermissionsAsync();
 		if (status !== "granted") {
-			Alert.alert(
+			showAlert(
 				"Permission needed",
 				"Allow access to your photos to add a dog photo.",
 			);
@@ -177,18 +177,12 @@ const EditDogScreen: React.FC<Props> = ({ route, navigation }) => {
 		if (result.canceled || !result.assets?.[0]?.uri) return;
 		const uri = result.assets[0].uri;
 		try {
-			const dir = `${FileSystem.documentDirectory}dog_photos/`;
-			const dirInfo = await FileSystem.getInfoAsync(dir);
-			if (!dirInfo.exists) {
-				await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-			}
-			const destUri = `${dir}${dogId}.jpg`;
-			await FileSystem.copyAsync({ from: uri, to: destUri });
+			const destUri = await persistDogPhoto(dogId, uri);
 			setPhotoUri(destUri);
 			updateDog(dogId, buildPayload(destUri));
 			setCurrentDogId(dogId);
 		} catch (e: any) {
-			Alert.alert("Error", e?.message ?? "Could not save photo.");
+			showAlert("Error", e?.message ?? "Could not save photo.");
 		}
 	};
 
@@ -234,17 +228,19 @@ const EditDogScreen: React.FC<Props> = ({ route, navigation }) => {
 
 					<View style={styles.card}>
 						<View style={styles.photoSection}>
-							{photoUri ? (
-								<Image
-									source={{ uri: photoUri }}
-									style={styles.photoImage}
-								/>
-							) : (
-								<TouchableOpacity
-									onPress={pickPhoto}
-									style={styles.photoTouchable}
-									activeOpacity={0.85}
-								>
+							<TouchableOpacity
+								onPress={pickPhoto}
+								style={styles.photoTouchable}
+								activeOpacity={0.85}
+								accessibilityRole="button"
+								accessibilityLabel={photoUri ? "Change dog photo" : "Add dog photo"}
+							>
+								{photoUri ? (
+									<Image
+										source={{ uri: photoUri }}
+										style={styles.photoImage}
+									/>
+								) : (
 									<View style={styles.photoPlaceholder}>
 										<Ionicons
 											name="camera-outline"
@@ -253,8 +249,8 @@ const EditDogScreen: React.FC<Props> = ({ route, navigation }) => {
 										/>
 										<Text style={styles.photoPlaceholderText}>Add photo</Text>
 									</View>
-								</TouchableOpacity>
-							)}
+								)}
+							</TouchableOpacity>
 						</View>
 						<Text style={styles.fieldLabel}>Name</Text>
 						<TextInput

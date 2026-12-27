@@ -6,6 +6,7 @@ import {
 	ScrollView,
 	TouchableOpacity,
 	Linking,
+	Platform,
 } from "react-native";
 import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,6 +19,7 @@ import { spacing } from "../theme/spacing";
 import { Card } from "../components/ui/Card";
 import { LEGAL } from "../constants/legal";
 import { showAlert } from "../utils/showAlert";
+import { isIosSafari, isStandaloneDisplay } from "../utils/pwa";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -93,6 +95,26 @@ export default function SettingsScreen({ navigation }: Props) {
 				</Text>
 				<Text style={styles.version}>{versionLabel()}</Text>
 			</Card>
+
+			{Platform.OS === "web" ? (
+				<>
+					<Text style={styles.sectionLabel}>Home screen</Text>
+					<Card>
+						<Text style={styles.disclaimerTitle}>
+							{isStandaloneDisplay()
+								? "Installed on this device"
+								: "Add PawDex to your Home Screen"}
+						</Text>
+						<Text style={styles.body}>
+							{isStandaloneDisplay()
+								? "PawDex is running as an app. Your dogs and logs stay in this browser’s storage on this device."
+								: isIosSafari()
+									? "In Safari, tap Share, then Add to Home Screen. PawDex will open with its own icon and keep your notes on this iPhone."
+									: "Use your browser’s install or Add to Home Screen option. PawDex then opens like an app and keeps your notes on this device."}
+						</Text>
+					</Card>
+				</>
+			) : null}
 
 			<Text style={styles.sectionLabel}>Disclaimer</Text>
 			<Card>

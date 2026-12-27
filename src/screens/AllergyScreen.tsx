@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { useDogContext } from '../context/DogContext';
 import { AllergyLog, AllergyTrigger } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
+import { showAlert } from '../utils/showAlert';
 
 const ALL_TRIGGERS: AllergyTrigger[] = ['food', 'pollen', 'fleas', 'environment', 'unknown'];
 
@@ -75,7 +75,7 @@ const AllergyScreen: React.FC = () => {
 
   const handleSave = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log allergies.');
+      showAlert('Add a dog first', 'You need a dog profile to log allergies.');
       return;
     }
     const itchVal = Number(itch);
@@ -121,7 +121,7 @@ const AllergyScreen: React.FC = () => {
         setEarIssues(false);
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save allergy log.');
+        showAlert('Error', 'Could not save allergy log.');
       });
   };
 

@@ -43,7 +43,18 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "PawDex",
+      "shortName": "PawDex",
+      "lang": "en",
+      "themeColor": "#1F6F78",
+      "backgroundColor": "#F7F3EF",
+      "display": "standalone",
+      "orientation": "portrait",
+      "startUrl": "/",
+      "description": "A personal health journal for dogs. Notes stay on this device."
     },
     "plugins": [
       [

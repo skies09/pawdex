@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { useDogContext } from '../context/DogContext';
 import { GlucoseReading, InsulinLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
+import { showAlert } from '../utils/showAlert';
 
 const DiabetesScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -81,12 +81,12 @@ const DiabetesScreen: React.FC = () => {
 
   const handleSaveInsulin = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log insulin doses.');
+      showAlert('Add a dog first', 'You need a dog profile to log insulin doses.');
       return;
     }
     const dose = Number(insulinDose);
     if (!Number.isFinite(dose) || dose <= 0) {
-      Alert.alert('Enter dose', 'Please enter a positive insulin dose in units.');
+      showAlert('Enter dose', 'Please enter a positive insulin dose in units.');
       return;
     }
     const id = `insulin_${Date.now()}`;
@@ -118,18 +118,18 @@ const DiabetesScreen: React.FC = () => {
         setInsulinNotes('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save insulin log.');
+        showAlert('Error', 'Could not save insulin log.');
       });
   };
 
   const handleSaveGlucose = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log glucose readings.');
+      showAlert('Add a dog first', 'You need a dog profile to log glucose readings.');
       return;
     }
     const value = Number(glucoseValue);
     if (!Number.isFinite(value) || value <= 0) {
-      Alert.alert('Enter value', 'Please enter a positive glucose value.');
+      showAlert('Enter value', 'Please enter a positive glucose value.');
       return;
     }
     const id = `glucose_${Date.now()}`;
@@ -152,7 +152,7 @@ const DiabetesScreen: React.FC = () => {
         setGlucoseNotes('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save glucose reading.');
+        showAlert('Error', 'Could not save glucose reading.');
       });
   };
 

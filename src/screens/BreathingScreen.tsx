@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +18,7 @@ import { BreathingCheck } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
 import { Button as AppButton } from '../components/ui/Button';
+import { showAlert } from '../utils/showAlert';
 
 const BREATH_COUNT_WINDOW_SECONDS = 30;
 
@@ -74,7 +74,7 @@ const BreathingScreen: React.FC = () => {
 
   const onCircleTap = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log breathing.');
+      showAlert('Add a dog first', 'You need a dog profile to log breathing.');
       return;
     }
     if (phase === 'idle') {
@@ -111,7 +111,7 @@ const BreathingScreen: React.FC = () => {
       setBreathCount(0);
       setSecondsElapsed(0);
     } catch {
-      Alert.alert('Error', 'Could not save breathing check.');
+      showAlert('Error', 'Could not save breathing check.');
     }
   };
 

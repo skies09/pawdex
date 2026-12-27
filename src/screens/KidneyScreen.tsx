@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { useDogContext } from '../context/DogContext';
 import { KidneyLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
+import { showAlert } from '../utils/showAlert';
 
 const KidneyScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -63,7 +63,7 @@ const KidneyScreen: React.FC = () => {
 
   const handleSave = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log kidney and urinary health.');
+      showAlert('Add a dog first', 'You need a dog profile to log kidney and urinary health.');
       return;
     }
     const water = Number(waterIntake);
@@ -103,7 +103,7 @@ const KidneyScreen: React.FC = () => {
         setNotes('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save kidney log.');
+        showAlert('Error', 'Could not save kidney log.');
       });
   };
 

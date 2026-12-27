@@ -13,7 +13,7 @@ config.server.enhanceMiddleware = (middleware, server) => {
 		? previousEnhanceMiddleware(middleware, server)
 		: middleware;
 	return (req, res, next) => {
-		res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+		res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
 		res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
 		return base(req, res, next);
 	};

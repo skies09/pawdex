@@ -27,6 +27,9 @@ export function installWebFocusStyles() {
 			outline: 2px solid ${colors.primary} !important;
 			outline-offset: 1px;
 		}
+		html, body, #root {
+			background: ${colors.background};
+		}
 	`;
 	document.head.appendChild(style);
 }

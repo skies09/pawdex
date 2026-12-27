@@ -9,7 +9,9 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web",
+    "web": "node ./scripts/start-web.mjs",
+    "build:web": "expo export -p web",
+    "preview:web": "expo export -p web && node ./scripts/serve-dist.mjs",
     "build:ios": "npx eas-cli build --platform ios --profile production",
     "submit:ios": "npx eas-cli submit --platform ios --profile production"
   },

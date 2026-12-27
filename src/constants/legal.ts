@@ -9,7 +9,7 @@ export const LEGAL = {
 	appName: "PawDex",
 	disclaimer:
 		"PawDex is for tracking your dog’s health notes and history so you can share them with your vet. It is not veterinary advice, not a diagnosis, and not a substitute for professional care. If anything about your dog concerns you, seek medical advice from your vet straight away.",
-	privacyPolicyLastUpdated: "21 November 2026",
+	privacyPolicyLastUpdated: "27 December 2026",
 	privacyPolicySections: [
 		{
 			title: "About this policy",
@@ -21,7 +21,7 @@ export const LEGAL = {
 		},
 		{
 			title: "Your notes stay on this device",
-			body: "Dogs, photos, health logs, and medication reminders are stored only on the phone or tablet where you use PawDex. There is no account and no cloud copy. We don’t use analytics, advertising, or tracking, and we don’t sell or share what you enter. A vet report or a feedback email leaves the device only when you choose to send it, through the share sheet or your email app.",
+			body: "Dogs, photos, health logs, and medication reminders are stored only on the phone, tablet, or browser where you use PawDex. There is no account and no cloud copy. We don’t use analytics, advertising, or tracking, and we don’t sell or share what you enter. A vet report or a feedback email leaves the device only when you choose to send it, through the share sheet or your email app.",
 		},
 		{
 			title: "Photos and reminders",
@@ -37,7 +37,7 @@ export const LEGAL = {
 		},
 		{
 			title: "Removing your data",
-			body: "You can remove a dog anytime from the Dogs screen. That deletes their details from the app. Uninstalling PawDex deletes everything the app stored on that device. There is no separate account to close.",
+			body: "You can remove a dog anytime from the Dogs screen. That deletes their details from the app. Uninstalling PawDex, or clearing this site’s data in the browser, deletes everything the app stored on that device. There is no separate account to close.",
 		},
 		{
 			title: "Who the app is for",

@@ -344,9 +344,9 @@ const MedsScreen: React.FC = () => {
 				{activeTab === "meds" ? (
 					<>
 						<Text style={styles.subtitle}>
-							Set up simple daily reminders. For complex schedules
-							your vet recommends, use this as a helper alongside
-							their instructions.
+							{Platform.OS === "web"
+								? "Save each medication and time. Browser reminders are limited, so keep dose times in this journal and follow your vet’s instructions."
+								: "Set up simple daily reminders. For complex schedules your vet recommends, use this as a helper alongside their instructions."}
 						</Text>
 
 						<FlatList

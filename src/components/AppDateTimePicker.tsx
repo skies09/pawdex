@@ -12,7 +12,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
 import { colors } from "../theme/colors";
 
-type Mode = "time" | "date";
+type Mode = "time" | "date" | "datetime";
 
 type Props = {
 	mode: Mode;
@@ -114,7 +114,7 @@ export function AppDateTimePicker({
 				{field}
 				{open && (
 					<View style={styles.pickerWrap}>
-						{mode === "date" ? (
+						{mode !== "time" && (
 							<View style={styles.webRow}>
 								<View style={styles.webCol}>
 									<Text style={styles.webColLabel}>Day</Text>
@@ -183,7 +183,8 @@ export function AppDateTimePicker({
 									</Picker>
 								</View>
 							</View>
-						) : (
+						)}
+						{mode !== "date" && (
 							<View style={styles.webRow}>
 								<View style={styles.webCol}>
 									<Text style={styles.webColLabel}>Hour</Text>
@@ -252,7 +253,7 @@ export function AppDateTimePicker({
 				<View style={styles.pickerWrap}>
 					<DateTimePicker
 						value={value}
-						mode={mode}
+						mode={mode === "datetime" ? "datetime" : mode}
 						display={Platform.OS === "ios" ? "spinner" : "default"}
 						onChange={(_, selectedDate) => {
 							if (Platform.OS !== "ios") {

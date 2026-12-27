@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { useDogContext } from '../context/DogContext';
 import { MobilityLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
+import { showAlert } from '../utils/showAlert';
 
 const ArthritisScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -67,7 +67,7 @@ const ArthritisScreen: React.FC = () => {
 
   const handleSave = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log mobility.');
+      showAlert('Add a dog first', 'You need a dog profile to log mobility.');
       return;
     }
     const parse = (value: string) => {
@@ -121,7 +121,7 @@ const ArthritisScreen: React.FC = () => {
         setNotes('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save mobility log.');
+        showAlert('Error', 'Could not save mobility log.');
       });
   };
 

@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +25,7 @@ import {
   toKg,
   type WeightUnit,
 } from '../utils/weightUnits';
+import { showAlert } from '../utils/showAlert';
 
 const WeightScreen: React.FC = () => {
   const { currentDog, updateDog } = useDogContext();
@@ -74,12 +74,12 @@ const WeightScreen: React.FC = () => {
 
   const handleSave = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log weight.');
+      showAlert('Add a dog first', 'You need a dog profile to log weight.');
       return;
     }
     const numeric = Number(weight);
     if (!Number.isFinite(numeric) || numeric <= 0) {
-      Alert.alert(
+      showAlert(
         'Enter weight',
         `Please enter a positive weight in ${weightUnit}.`,
       );
@@ -106,7 +106,7 @@ const WeightScreen: React.FC = () => {
         setNote('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save weight log.');
+        showAlert('Error', 'Could not save weight log.');
       });
   };
 

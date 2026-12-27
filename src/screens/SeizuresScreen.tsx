@@ -5,17 +5,15 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   TextInput,
-  Platform,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandIcon } from '../components/BrandIcon';
+import { AppDateTimePicker } from '../components/AppDateTimePicker';
 import { getDb } from '../db/database';
 import { useDogContext } from '../context/DogContext';
 import { SeizureEvent } from '../types';
@@ -23,6 +21,7 @@ import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
 import { spacing } from '../theme/spacing';
 import { Button as AppButton } from '../components/ui/Button';
+import { showAlert } from '../utils/showAlert';
 
 const CLUSTER_WINDOW_HOURS = 24;
 const CLUSTER_THRESHOLD = 3;
@@ -37,7 +36,6 @@ const SeizuresScreen: React.FC = () => {
   const [seizures, setSeizures] = useState<SeizureEvent[]>([]);
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualStart, setManualStart] = useState(new Date());
-  const [showManualStartPicker, setShowManualStartPicker] = useState(false);
   const [manualDurationMins, setManualDurationMins] = useState('');
   const [manualDurationSecs, setManualDurationSecs] = useState('');
   const [manualNotes, setManualNotes] = useState('');
@@ -88,7 +86,6 @@ const SeizuresScreen: React.FC = () => {
     setManualDurationMins('');
     setManualDurationSecs('');
     setManualNotes('');
-    setShowManualStartPicker(false);
   };
 
   const closeManualForm = () => {
@@ -98,7 +95,7 @@ const SeizuresScreen: React.FC = () => {
 
   const startSeizure = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log seizures.');
+      showAlert('Add a dog first', 'You need a dog profile to log seizures.');
       return;
     }
     if (showManualForm) closeManualForm();
@@ -127,7 +124,7 @@ const SeizuresScreen: React.FC = () => {
       };
       setSeizures((prev) => [item, ...prev]);
     } catch {
-      Alert.alert('Error', 'Could not save seizure event.');
+      showAlert('Error', 'Could not save seizure event.');
     }
 
     setRunning(false);
@@ -141,7 +138,7 @@ const SeizuresScreen: React.FC = () => {
       return;
     }
     if (running) {
-      Alert.alert(
+      showAlert(
         'Timer running',
         'Stop the seizure timer before logging a manual entry.'
       );
@@ -152,14 +149,14 @@ const SeizuresScreen: React.FC = () => {
 
   const saveManualEntry = async () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log seizures.');
+      showAlert('Add a dog first', 'You need a dog profile to log seizures.');
       return;
     }
     const mins = parseInt(manualDurationMins || '0', 10);
     const secs = parseInt(manualDurationSecs || '0', 10);
     const durationSeconds = mins * 60 + secs;
     if (!Number.isFinite(durationSeconds) || durationSeconds < 1) {
-      Alert.alert('Duration required', 'Enter how long the seizure lasted.');
+      showAlert('Duration required', 'Enter how long the seizure lasted.');
       return;
     }
     const start = manualStart;
@@ -181,7 +178,7 @@ const SeizuresScreen: React.FC = () => {
       await loadSeizures();
       closeManualForm();
     } catch {
-      Alert.alert('Error', 'Could not save seizure event.');
+      showAlert('Error', 'Could not save seizure event.');
     }
   };
 
@@ -265,38 +262,13 @@ const SeizuresScreen: React.FC = () => {
 
         {showManualForm && (
           <View style={styles.manualForm}>
-            <Text style={styles.manualLabel}>When did it start?</Text>
-            <TouchableOpacity
-              style={styles.manualInput}
-              onPress={() => setShowManualStartPicker(true)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.manualInputText}>
-                {manualStart.toLocaleString()}
-              </Text>
-            </TouchableOpacity>
-            {showManualStartPicker && (
-              <View style={styles.pickerWrap}>
-                <DateTimePicker
-                  value={manualStart}
-                  mode="datetime"
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  onChange={(_, selected) => {
-                    if (Platform.OS !== 'ios') setShowManualStartPicker(false);
-                    if (!selected) return;
-                    setManualStart(selected);
-                  }}
-                />
-                {Platform.OS === 'ios' && (
-                  <TouchableOpacity
-                    style={styles.pickerDone}
-                    onPress={() => setShowManualStartPicker(false)}
-                  >
-                    <Text style={styles.pickerDoneText}>Done</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
+            <AppDateTimePicker
+              mode="datetime"
+              value={manualStart}
+              label="When did it start?"
+              displayValue={manualStart.toLocaleString()}
+              onChange={setManualStart}
+            />
 
             <Text style={styles.manualLabel}>How long did it last?</Text>
             <View style={styles.durationRow}>
@@ -503,31 +475,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
-  },
-  manualInputText: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  pickerWrap: {
-    marginTop: spacing.xs,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    backgroundColor: colors.background,
-  },
-  pickerDone: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  pickerDoneText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.primary,
   },
   durationRow: {
     flexDirection: 'row',

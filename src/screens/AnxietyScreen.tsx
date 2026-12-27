@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +20,7 @@ import { useDogContext } from '../context/DogContext';
 import { AnxietyLog, AnxietyTrigger } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
+import { showAlert } from '../utils/showAlert';
 
 const TRIGGERS: AnxietyTrigger[] = ['noise', 'separation', 'visitors', 'travel', 'vet', 'other'];
 
@@ -65,7 +65,7 @@ const AnxietyScreen: React.FC = () => {
 
   const handleSave = () => {
     if (!currentDog) {
-      Alert.alert('Add a dog first', 'You need a dog profile to log anxiety events.');
+      showAlert('Add a dog first', 'You need a dog profile to log anxiety events.');
       return;
     }
     const sev = Number(severity);
@@ -105,7 +105,7 @@ const AnxietyScreen: React.FC = () => {
         setNotes('');
       })
       .catch(() => {
-        Alert.alert('Error', 'Could not save anxiety log.');
+        showAlert('Error', 'Could not save anxiety log.');
       });
   };
 

@@ -73,12 +73,30 @@ npm run ios
 npm run android
 ```
 
-Optional web:
+Optional web / PWA:
 
 ```bash
 cd app
 npm run web
 ```
+
+`npm run web` starts Expo and a local proxy so the browser can open SQLite. Then preview a production export with `npm run preview:web`.
+
+The iPhone Home Screen app is the same Expo project, exported as a website:
+
+```bash
+cd app
+npm run build:web
+```
+
+Host the `dist/` folder on HTTPS. The host **must** send:
+
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
+
+Those headers are required for on-device SQLite in the browser. Then on iPhone: Safari → Share → Add to Home Screen.
+
+Saved native-app data does **not** copy into the PWA automatically. The PWA keeps its own SQLite journal in the browser. Medication reminders stay fully native; the PWA stores the schedule but cannot send iOS push reminders the same way.
 
 ---
 
