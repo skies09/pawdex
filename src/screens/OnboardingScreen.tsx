@@ -405,8 +405,8 @@ const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
 							</Text>
 							<View style={styles.helperBlock}>
 								<Text style={styles.helperOnLight}>
-									Choose up to 3 to start.{"\n"}You can change
-									these later.
+									Choose up to 3 to start.{"\n"}You can add or
+									change these later.
 								</Text>
 								<Text style={styles.helperOnLight}>
 									{selectedConditions.length} of 3 selected

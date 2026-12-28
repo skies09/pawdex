@@ -15,6 +15,7 @@ import { useNavigation } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandIcon } from '../components/BrandIcon';
+import { AppDateTimePicker } from '../components/AppDateTimePicker';
 import { getDb } from '../db/database';
 import { useDogContext } from '../context/DogContext';
 import { DailyLifeLog, DailyMood } from '../types';
@@ -30,6 +31,24 @@ import {
   type WalkDistanceUnit,
 } from '../utils/walkDistanceUnits';
 import { DAILY_MOOD_STEPS, dailyMoodLabel } from '../utils/dailyMood';
+
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function noonOnLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0, 0);
+}
+
+function clampToTodayOrEarlier(date: Date): Date {
+  const today = startOfLocalDay(new Date());
+  const selected = startOfLocalDay(date);
+  return selected.getTime() > today.getTime() ? today : selected;
+}
+
+function formatLogDate(date: Date): string {
+  return date.toLocaleDateString();
+}
 
 function parseOptionalNumber(value: string, min: number, max?: number): number | null {
   const trimmed = value.trim();
@@ -51,6 +70,7 @@ const DailyLifeScreen: React.FC = () => {
   const [walkDistance, setWalkDistance] = useState('');
   const [mood, setMood] = useState<DailyMood | null>(null);
   const [notes, setNotes] = useState('');
+  const [logDate, setLogDate] = useState(() => startOfLocalDay(new Date()));
   const walkDistanceUnit = normalizeWalkDistanceUnit(currentDog?.walkDistanceUnit);
 
   useEffect(() => {
@@ -92,6 +112,7 @@ const DailyLifeScreen: React.FC = () => {
     setWalkDistance('');
     setMood(null);
     setNotes('');
+    setLogDate(startOfLocalDay(new Date()));
   };
 
   const changeWalkDistanceUnit = (next: WalkDistanceUnit) => {
@@ -120,7 +141,7 @@ const DailyLifeScreen: React.FC = () => {
     if (!hasFood && !hasWalk && !hasMood) {
       showAlert(
         'Add a detail',
-        'Log food, a walk, or how your dog seems today before saving.',
+        'Log food, a walk, or how your dog seems before saving.',
       );
       return;
     }
@@ -138,7 +159,7 @@ const DailyLifeScreen: React.FC = () => {
     }
 
     const id = `daily_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const createdAt = noonOnLocalDay(logDate).toISOString();
     const db = getDb();
     db.runAsync(
       `INSERT INTO daily_life_logs
@@ -168,7 +189,11 @@ const DailyLifeScreen: React.FC = () => {
           createdAt,
           notes: notes.trim() || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
+        setLogs((prev) =>
+          [item, ...prev].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          ),
+        );
         resetForm();
       })
       .catch(() => {
@@ -201,15 +226,22 @@ const DailyLifeScreen: React.FC = () => {
             <Text style={styles.title}>Daily life</Text>
           </View>
           <Text style={styles.subtitle}>
-            Note food changes, walks, and how your dog seems today. These details help your vet
+            Note food changes, walks, and how your dog seems. These details help your vet
             see everyday patterns.
           </Text>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Today’s check-in</Text>
+            <Text style={styles.cardTitle}>Daily check-in</Text>
+            <AppDateTimePicker
+              mode="date"
+              label="Date"
+              value={logDate}
+              displayValue={formatLogDate(logDate)}
+              onChange={(next) => setLogDate(clampToTodayOrEarlier(next))}
+            />
 
             <Text style={styles.sectionLabel}>Food</Text>
-            <Text style={styles.helperText}>Did they eat anything different today?</Text>
+            <Text style={styles.helperText}>Did they eat anything different?</Text>
             <View style={styles.toggleRow}>
               <TouchableOpacity
                 style={[

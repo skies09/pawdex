@@ -9,7 +9,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
+import type { RootStackParamList } from "../navigation/RootNavigator";
 import { Ionicons } from "@expo/vector-icons";
 import { useDogContext } from "../context/DogContext";
 import { getDb } from "../db/database";
@@ -123,9 +125,18 @@ function formatDateTime(iso: string) {
 const VetReportScreen: React.FC = () => {
 	const { currentDog } = useDogContext();
 	const insets = useSafeAreaInsets();
-	const navigation = useNavigation();
+	const navigation =
+		useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const [loading, setLoading] = useState(true);
 	const [data, setData] = useState<ReportData>(defaultReport);
+
+	const handleBack = () => {
+		if (navigation.canGoBack()) {
+			navigation.goBack();
+			return;
+		}
+		navigation.navigate("Tabs");
+	};
 
 	const loadReport = useCallback(async () => {
 		if (!currentDog) {
@@ -351,24 +362,32 @@ const VetReportScreen: React.FC = () => {
 	return (
 		<>
 			<StatusBar style="dark" />
-			<ScrollView
-				style={styles.container}
-				contentContainerStyle={[
-					styles.content,
-					{ paddingTop: insets.top + 16 },
+			<View style={styles.container}>
+			<View
+				style={[
+					styles.backBar,
+					{ paddingTop: insets.top + 8 },
 				]}
 			>
 				<TouchableOpacity
 					style={styles.backButton}
-					onPress={() => navigation.goBack()}
+					onPress={handleBack}
 					hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+					accessibilityRole="button"
+					accessibilityLabel="Back to home"
 				>
 					<Ionicons
 						name="chevron-back"
 						size={28}
 						color={colors.textPrimary}
 					/>
+					<Text style={styles.backLabel}>Back</Text>
 				</TouchableOpacity>
+			</View>
+			<ScrollView
+				style={styles.container}
+				contentContainerStyle={styles.content}
+			>
 				<Text style={styles.title}>Vet report</Text>
 				{currentDog ? (
 					<>
@@ -807,6 +826,7 @@ const VetReportScreen: React.FC = () => {
 					</Text>
 				)}
 			</ScrollView>
+			</View>
 		</>
 	);
 };
@@ -820,10 +840,24 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 16,
 		paddingBottom: 32,
 	},
+	backBar: {
+		paddingHorizontal: 16,
+		paddingBottom: 4,
+		backgroundColor: colors.background,
+	},
 	backButton: {
 		alignSelf: "flex-start",
+		flexDirection: "row",
+		alignItems: "center",
 		marginLeft: -6,
-		marginBottom: 8,
+		minHeight: 44,
+		paddingRight: 12,
+	},
+	backLabel: {
+		fontFamily: fonts.bodyMedium,
+		fontSize: 17,
+		color: colors.textPrimary,
+		marginLeft: 2,
 	},
 	title: {
 		...textStyles.screenTitle,
