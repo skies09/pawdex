@@ -21,7 +21,8 @@ import { useDogContext } from '../context/DogContext';
 import { DailyLifeLog, DailyMood } from '../types';
 import { colors } from '../theme/colors';
 import { textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 import {
   formatWalkDistance,
   formatWalkDistanceValue,
@@ -71,6 +72,7 @@ const DailyLifeScreen: React.FC = () => {
   const [mood, setMood] = useState<DailyMood | null>(null);
   const [notes, setNotes] = useState('');
   const [logDate, setLogDate] = useState(() => startOfLocalDay(new Date()));
+  const [editingId, setEditingId] = useState<string | null>(null);
   const walkDistanceUnit = normalizeWalkDistanceUnit(currentDog?.walkDistanceUnit);
 
   useEffect(() => {
@@ -113,6 +115,41 @@ const DailyLifeScreen: React.FC = () => {
     setMood(null);
     setNotes('');
     setLogDate(startOfLocalDay(new Date()));
+    setEditingId(null);
+  };
+
+  const startEdit = (item: DailyLifeLog) => {
+    setEditingId(item.id);
+    setLogDate(clampToTodayOrEarlier(new Date(item.createdAt)));
+    setAteSomethingDifferent(
+      item.ateSomethingDifferent == null ? null : item.ateSomethingDifferent,
+    );
+    setFoodNotes(item.foodNotes ?? '');
+    setWalkMinutes(item.walkMinutes != null ? String(item.walkMinutes) : '');
+    setWalkDistance(
+      item.walkDistanceKm != null
+        ? formatWalkDistanceValue(item.walkDistanceKm, walkDistanceUnit)
+        : '',
+    );
+    setMood(item.mood ?? null);
+    setNotes(item.notes ?? '');
+  };
+
+  const handleDelete = (item: DailyLifeLog) => {
+    confirmDeleteEntry(
+      `the daily life log from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM daily_life_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete daily life log.');
+          });
+      },
+    );
   };
 
   const changeWalkDistanceUnit = (next: WalkDistanceUnit) => {
@@ -158,25 +195,32 @@ const DailyLifeScreen: React.FC = () => {
       return;
     }
 
-    const id = `daily_${Date.now()}`;
+    const id = editingId ?? `daily_${Date.now()}`;
     const createdAt = noonOnLocalDay(logDate).toISOString();
     const db = getDb();
-    db.runAsync(
-      `INSERT INTO daily_life_logs
-        (id, dogId, ateSomethingDifferent, foodNotes, walkMinutes, walkDistanceKm, mood, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        ateSomethingDifferent == null ? null : ateSomethingDifferent ? 1 : 0,
-        ateSomethingDifferent ? foodNotes.trim() || null : null,
-        minutesVal != null ? Math.round(minutesVal) : null,
-        distanceVal,
-        mood,
-        createdAt,
-        notes.trim() || null,
-      ],
-    )
+    const values = [
+      ateSomethingDifferent == null ? null : ateSomethingDifferent ? 1 : 0,
+      ateSomethingDifferent ? foodNotes.trim() || null : null,
+      minutesVal != null ? Math.round(minutesVal) : null,
+      distanceVal,
+      mood,
+      createdAt,
+      notes.trim() || null,
+    ];
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE daily_life_logs
+            SET ateSomethingDifferent = ?, foodNotes = ?, walkMinutes = ?, walkDistanceKm = ?, mood = ?, createdAt = ?, notes = ?
+            WHERE id = ?`,
+          [...values, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO daily_life_logs
+            (id, dogId, ateSomethingDifferent, foodNotes, walkMinutes, walkDistanceKm, mood, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, currentDog.id, ...values],
+        );
+    savePromise
       .then(() => {
         const item: DailyLifeLog = {
           id,
@@ -189,11 +233,14 @@ const DailyLifeScreen: React.FC = () => {
           createdAt,
           notes: notes.trim() || undefined,
         };
-        setLogs((prev) =>
-          [item, ...prev].sort(
+        setLogs((prev) => {
+          const next = editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev];
+          return next.sort(
             (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-          ),
-        );
+          );
+        });
         resetForm();
       })
       .catch(() => {
@@ -231,7 +278,10 @@ const DailyLifeScreen: React.FC = () => {
           </Text>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Daily check-in</Text>
+            <Text style={styles.cardTitle}>
+              {editingId ? 'Edit check-in' : 'Daily check-in'}
+            </Text>
+            <EditFormBar visible={!!editingId} onCancel={resetForm} />
             <AppDateTimePicker
               mode="date"
               label="Date"
@@ -387,7 +437,9 @@ const DailyLifeScreen: React.FC = () => {
               onChangeText={setNotes}
             />
             <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-              <Text style={styles.primaryButtonText}>Save daily log</Text>
+              <Text style={styles.primaryButtonText}>
+                {editingId ? 'Save changes' : 'Save daily log'}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -399,36 +451,42 @@ const DailyLifeScreen: React.FC = () => {
             ListHeaderComponent={<Text style={styles.listTitle}>Recent logs</Text>}
             renderItem={({ item }) => (
               <View style={styles.listItem}>
-                <Text style={styles.listItemTitle}>
-                  {new Date(item.createdAt).toLocaleDateString()}
-                </Text>
-                {item.mood != null && (
-                  <Text style={styles.listItemSub}>How they seem: {dailyMoodLabel(item.mood)}</Text>
-                )}
-                {item.ateSomethingDifferent != null && (
-                  <Text style={styles.listItemSub}>
-                    Food:{' '}
-                    {item.ateSomethingDifferent
-                      ? item.foodNotes?.trim()
-                        ? `something different · ${item.foodNotes.trim()}`
-                        : 'something different'
-                      : 'usual food'}
+                <View style={styles.listItemBody}>
+                  <Text style={styles.listItemTitle}>
+                    {new Date(item.createdAt).toLocaleDateString()}
                   </Text>
-                )}
-                {(item.walkMinutes != null || item.walkDistanceKm != null) && (
-                  <Text style={styles.listItemSub}>
-                    Walk:{' '}
-                    {[
-                      item.walkMinutes != null ? `${item.walkMinutes} min` : null,
-                      item.walkDistanceKm != null
-                        ? formatWalkDistance(item.walkDistanceKm, walkDistanceUnit)
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                )}
-                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                  {item.mood != null && (
+                    <Text style={styles.listItemSub}>How they seem: {dailyMoodLabel(item.mood)}</Text>
+                  )}
+                  {item.ateSomethingDifferent != null && (
+                    <Text style={styles.listItemSub}>
+                      Food:{' '}
+                      {item.ateSomethingDifferent
+                        ? item.foodNotes?.trim()
+                          ? `something different · ${item.foodNotes.trim()}`
+                          : 'something different'
+                        : 'usual food'}
+                    </Text>
+                  )}
+                  {(item.walkMinutes != null || item.walkDistanceKm != null) && (
+                    <Text style={styles.listItemSub}>
+                      Walk:{' '}
+                      {[
+                        item.walkMinutes != null ? `${item.walkMinutes} min` : null,
+                        item.walkDistanceKm != null
+                          ? formatWalkDistance(item.walkDistanceKm, walkDistanceUnit)
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  )}
+                  {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                </View>
+                <LogItemActions
+                  onEdit={() => startEdit(item)}
+                  onDelete={() => handleDelete(item)}
+                />
               </View>
             )}
             ListEmptyComponent={<Text style={styles.emptyText}>No daily life logs yet.</Text>}
@@ -650,6 +708,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

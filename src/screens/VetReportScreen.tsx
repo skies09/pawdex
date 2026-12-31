@@ -6,6 +6,7 @@ import {
 	ScrollView,
 	TouchableOpacity,
 	ActivityIndicator,
+	Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -289,6 +290,14 @@ const VetReportScreen: React.FC = () => {
 
 	type SectionKey = VetSectionKey;
 
+	const openReport = async (html: string, title: string) => {
+		if (Platform.OS === "web") {
+			navigation.navigate("VetReportPreview", { html, title });
+			return;
+		}
+		await shareVetReportPdf(html, title);
+	};
+
 	const handleDownloadPdf = async () => {
 		if (!currentDog) {
 			showAlert("No dog selected", "Select a dog to generate a report.");
@@ -302,12 +311,9 @@ const VetReportScreen: React.FC = () => {
 				normalizeWeightUnit(currentDog.weightUnit),
 				normalizeWalkDistanceUnit(currentDog.walkDistanceUnit),
 			);
-			await shareVetReportPdf(
-				html,
-				`Health summary – ${currentDog.name}`,
-			);
+			await openReport(html, `Health summary – ${currentDog.name}`);
 		} catch (e: any) {
-			showAlert("Error", e?.message ?? "Could not generate PDF.");
+			showAlert("Error", e?.message ?? "Could not open PDF.");
 		}
 	};
 
@@ -325,12 +331,12 @@ const VetReportScreen: React.FC = () => {
 				normalizeWeightUnit(currentDog.weightUnit),
 				normalizeWalkDistanceUnit(currentDog.walkDistanceUnit),
 			);
-			await shareVetReportPdf(
+			await openReport(
 				html,
 				`Health summary – ${currentDog.name} – ${label}`,
 			);
 		} catch (e: any) {
-			showAlert("Error", e?.message ?? "Could not generate PDF.");
+			showAlert("Error", e?.message ?? "Could not open PDF.");
 		}
 	};
 
@@ -459,7 +465,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -504,7 +510,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -547,7 +553,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -580,7 +586,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -604,7 +610,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -628,7 +634,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -652,7 +658,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -676,7 +682,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -701,7 +707,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -725,7 +731,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -749,7 +755,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -798,7 +804,7 @@ const VetReportScreen: React.FC = () => {
 											activeOpacity={0.8}
 										>
 											<Text style={styles.blockDownloadText}>
-												Download PDF
+												Show PDF
 											</Text>
 										</TouchableOpacity>
 									</View>
@@ -807,14 +813,14 @@ const VetReportScreen: React.FC = () => {
 						) : (
 							<Text style={styles.emptyText}>
 								No logged data yet for this dog. Use Track and
-								Meds to add data, then return here to download a
+								Meds to add data, then return here to view a
 								report.
 							</Text>
 						)}
 
 						<View style={styles.downloadSection}>
 							<AppButton
-								title="Download full PDF"
+								title="Show full PDF"
 								onPress={handleDownloadPdf}
 								style={styles.downloadButton}
 							/>

@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { KidneyLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const KidneyScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -31,6 +32,40 @@ const KidneyScreen: React.FC = () => {
   const [urinationCount, setUrinationCount] = useState('');
   const [accidentsCount, setAccidentsCount] = useState('');
   const [notes, setNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setWaterIntake('');
+    setUrinationCount('');
+    setAccidentsCount('');
+    setNotes('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: KidneyLog) => {
+    setEditingId(item.id);
+    setWaterIntake(item.waterIntakeMl != null ? String(item.waterIntakeMl) : '');
+    setUrinationCount(item.urinationCount != null ? String(item.urinationCount) : '');
+    setAccidentsCount(item.accidentsCount != null ? String(item.accidentsCount) : '');
+    setNotes(item.notes ?? '');
+  };
+
+  const handleDelete = (item: KidneyLog) => {
+    confirmDeleteEntry(
+      `the kidney log from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM kidney_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete kidney log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -69,38 +104,51 @@ const KidneyScreen: React.FC = () => {
     const water = Number(waterIntake);
     const urination = Number(urinationCount);
     const accidents = Number(accidentsCount);
-    const id = `kidney_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const waterVal = Number.isFinite(water) ? water : null;
+    const urinationVal = Number.isFinite(urination) ? urination : null;
+    const accidentsVal = Number.isFinite(accidents) ? accidents : null;
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `kidney_${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      `INSERT INTO kidney_logs
-        (id, dogId, waterIntakeMl, urinationCount, accidentsCount, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        Number.isFinite(water) ? water : null,
-        Number.isFinite(urination) ? urination : null,
-        Number.isFinite(accidents) ? accidents : null,
-        createdAt,
-        notes || null,
-      ]
-    )
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE kidney_logs
+            SET waterIntakeMl = ?, urinationCount = ?, accidentsCount = ?, notes = ?
+            WHERE id = ?`,
+          [waterVal, urinationVal, accidentsVal, notes || null, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO kidney_logs
+            (id, dogId, waterIntakeMl, urinationCount, accidentsCount, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            currentDog.id,
+            waterVal,
+            urinationVal,
+            accidentsVal,
+            createdAt,
+            notes || null,
+          ],
+        );
+    savePromise
       .then(() => {
         const item: KidneyLog = {
           id,
           dogId: currentDog.id,
-          waterIntakeMl: Number.isFinite(water) ? water : undefined,
-          urinationCount: Number.isFinite(urination) ? urination : undefined,
-          accidentsCount: Number.isFinite(accidents) ? accidents : undefined,
+          waterIntakeMl: waterVal ?? undefined,
+          urinationCount: urinationVal ?? undefined,
+          accidentsCount: accidentsVal ?? undefined,
           createdAt,
           notes: notes || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
-        setWaterIntake('');
-        setUrinationCount('');
-        setAccidentsCount('');
-        setNotes('');
+        setLogs((prev) =>
+          editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev],
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save kidney log.');
@@ -137,7 +185,8 @@ const KidneyScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>New log</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Edit log' : 'New log'}</Text>
+        <EditFormBar visible={!!editingId} onCancel={resetForm} />
         <TextInput
           style={styles.input}
           placeholder="Water intake (ml)"
@@ -170,7 +219,9 @@ const KidneyScreen: React.FC = () => {
           onChangeText={setNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-          <Text style={styles.primaryButtonText}>Save kidney log</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingId ? 'Save changes' : 'Save kidney log'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -182,19 +233,25 @@ const KidneyScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent logs</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {item.waterIntakeMl != null && (
-                <Text style={styles.listItemSub}>
-                  Water intake: {item.waterIntakeMl} ml
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {new Date(item.createdAt).toLocaleDateString()}
                 </Text>
-              )}
-              <Text style={styles.listItemSub}>
-                Urinations: {item.urinationCount ?? '-'} · Accidents:{' '}
-                {item.accidentsCount ?? '-'}
-              </Text>
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                {item.waterIntakeMl != null && (
+                  <Text style={styles.listItemSub}>
+                    Water intake: {item.waterIntakeMl} ml
+                  </Text>
+                )}
+                <Text style={styles.listItemSub}>
+                  Urinations: {item.urinationCount ?? '-'} · Accidents:{' '}
+                  {item.accidentsCount ?? '-'}
+                </Text>
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -291,6 +348,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

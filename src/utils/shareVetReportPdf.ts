@@ -5,8 +5,8 @@ import { showAlert } from "./showAlert";
 
 /**
  * Native: write a PDF file and open the share sheet.
- * Web: open the report in a new tab, show it, and offer Save as PDF once
- * (user can save or cancel and keep reading the report).
+ * Web: open the report in a new tab so it can be viewed, downloaded,
+ * or closed without saving.
  */
 export async function shareVetReportPdf(
 	html: string,
@@ -61,40 +61,11 @@ function openReportInBrowser(html: string, title: string): Promise<void> {
 		reportWindow.document.write(reportHtml);
 		reportWindow.document.close();
 		reportWindow.document.title = title;
-
-		let savePrompted = false;
-		const promptSaveOnce = () => {
-			if (savePrompted || reportWindow.closed) return;
-			savePrompted = true;
-			try {
-				reportWindow.focus();
-				// Browser save/PDF dialog (same API as print, labeled as save in our UI)
-				reportWindow.print();
-			} catch {
-				// Window stays open with the report visible
-			}
-			resolve();
-		};
-
-		// Prompt save once after the report has painted — do not also
-		// bind onload + timeout (that caused two dialogs).
-		const whenReady = () => {
-			setTimeout(promptSaveOnce, 300);
-		};
-
-		if (reportWindow.document.readyState === "complete") {
-			whenReady();
-		} else {
-			reportWindow.addEventListener("load", whenReady, { once: true });
-			// Safety if load never fires after document.write
-			setTimeout(() => {
-				if (!savePrompted) whenReady();
-			}, 800);
-		}
+		resolve();
 	});
 }
 
-/** Toolbar so canceling save still leaves a useful on-screen report. */
+/** Toolbar so the report can be viewed, downloaded, or closed. */
 function injectBrowserChrome(html: string, title: string): string {
 	const toolbar = `
 <style>
@@ -115,6 +86,7 @@ function injectBrowserChrome(html: string, title: string): string {
     margin: 0;
     color: #5A6573;
     font-size: 13px;
+    flex: 1;
   }
   .k9-save-toolbar button {
     background: #1F6F78;
@@ -125,15 +97,33 @@ function injectBrowserChrome(html: string, title: string): string {
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+    min-height: 44px;
+  }
+  .k9-save-toolbar .k9-back {
+    background: transparent;
+    color: #2E3A4B;
+    padding: 10px 4px;
   }
   @media print {
     .k9-save-toolbar { display: none !important; }
   }
 </style>
 <div class="k9-save-toolbar">
-  <p>${escapeAttr(title)} — cancel save to keep reading this page.</p>
-  <button type="button" onclick="window.print()">Save as PDF</button>
-</div>`;
+  <button type="button" class="k9-back" onclick="pawdexGoBack()">Back</button>
+  <p>${escapeAttr(title)}</p>
+  <button type="button" onclick="window.print()">Download</button>
+</div>
+<script>
+  function pawdexGoBack() {
+    try { window.close(); } catch (e) {}
+    if (!window.closed) {
+      if (window.opener && !window.opener.closed) {
+        window.opener.focus();
+      }
+      if (history.length > 1) history.back();
+    }
+  }
+</script>`;
 
 	if (/<body[^>]*>/i.test(html)) {
 		return html.replace(/<body([^>]*)>/i, `<body$1>${toolbar}`);

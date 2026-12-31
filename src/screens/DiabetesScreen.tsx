@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { GlucoseReading, InsulinLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const DiabetesScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -36,6 +37,68 @@ const DiabetesScreen: React.FC = () => {
 
   const [glucoseValue, setGlucoseValue] = useState('');
   const [glucoseNotes, setGlucoseNotes] = useState('');
+  const [editingInsulinId, setEditingInsulinId] = useState<string | null>(null);
+  const [editingGlucoseId, setEditingGlucoseId] = useState<string | null>(null);
+
+  const resetInsulinForm = () => {
+    setInsulinDose('');
+    setInsulinRelation('');
+    setInsulinNotes('');
+    setEditingInsulinId(null);
+  };
+
+  const resetGlucoseForm = () => {
+    setGlucoseValue('');
+    setGlucoseNotes('');
+    setEditingGlucoseId(null);
+  };
+
+  const startEditInsulin = (item: InsulinLog) => {
+    setEditingInsulinId(item.id);
+    setInsulinDose(String(item.doseUnits));
+    setInsulinRelation(item.relationToMeal ?? '');
+    setInsulinNotes(item.notes ?? '');
+  };
+
+  const startEditGlucose = (item: GlucoseReading) => {
+    setEditingGlucoseId(item.id);
+    setGlucoseValue(String(item.value));
+    setGlucoseNotes(item.notes ?? '');
+  };
+
+  const handleDeleteInsulin = (item: InsulinLog) => {
+    confirmDeleteEntry(
+      `the insulin dose from ${new Date(item.givenAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM insulin_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setInsulinLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingInsulinId === item.id) resetInsulinForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete insulin log.');
+          });
+      },
+    );
+  };
+
+  const handleDeleteGlucose = (item: GlucoseReading) => {
+    confirmDeleteEntry(
+      `the glucose reading from ${new Date(item.takenAt).toLocaleString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM glucose_readings WHERE id = ?', [item.id])
+          .then(() => {
+            setGlucoseLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingGlucoseId === item.id) resetGlucoseForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete glucose reading.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -89,20 +152,29 @@ const DiabetesScreen: React.FC = () => {
       showAlert('Enter dose', 'Please enter a positive insulin dose in units.');
       return;
     }
-    const id = `insulin_${Date.now()}`;
-    const givenAt = new Date().toISOString();
+    const existing = editingInsulinId
+      ? insulinLogs.find((log) => log.id === editingInsulinId)
+      : undefined;
+    const id = editingInsulinId ?? `insulin_${Date.now()}`;
+    const givenAt = existing?.givenAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      'INSERT INTO insulin_logs (id, dogId, doseUnits, givenAt, relationToMeal, notes) VALUES (?, ?, ?, ?, ?, ?)',
-      [
-        id,
-        currentDog.id,
-        dose,
-        givenAt,
-        insulinRelation || null,
-        insulinNotes || null,
-      ]
-    )
+    const savePromise = editingInsulinId
+      ? db.runAsync(
+          'UPDATE insulin_logs SET doseUnits = ?, relationToMeal = ?, notes = ? WHERE id = ?',
+          [dose, insulinRelation || null, insulinNotes || null, editingInsulinId],
+        )
+      : db.runAsync(
+          'INSERT INTO insulin_logs (id, dogId, doseUnits, givenAt, relationToMeal, notes) VALUES (?, ?, ?, ?, ?, ?)',
+          [
+            id,
+            currentDog.id,
+            dose,
+            givenAt,
+            insulinRelation || null,
+            insulinNotes || null,
+          ],
+        );
+    savePromise
       .then(() => {
         const item: InsulinLog = {
           id,
@@ -112,10 +184,12 @@ const DiabetesScreen: React.FC = () => {
           relationToMeal: insulinRelation || undefined,
           notes: insulinNotes || undefined,
         };
-        setInsulinLogs((prev) => [item, ...prev]);
-        setInsulinDose('');
-        setInsulinRelation('');
-        setInsulinNotes('');
+        setInsulinLogs((prev) =>
+          editingInsulinId
+            ? prev.map((log) => (log.id === editingInsulinId ? item : log))
+            : [item, ...prev],
+        );
+        resetInsulinForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save insulin log.');
@@ -132,13 +206,22 @@ const DiabetesScreen: React.FC = () => {
       showAlert('Enter value', 'Please enter a positive glucose value.');
       return;
     }
-    const id = `glucose_${Date.now()}`;
-    const takenAt = new Date().toISOString();
+    const existing = editingGlucoseId
+      ? glucoseLogs.find((log) => log.id === editingGlucoseId)
+      : undefined;
+    const id = editingGlucoseId ?? `glucose_${Date.now()}`;
+    const takenAt = existing?.takenAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      'INSERT INTO glucose_readings (id, dogId, value, takenAt, notes) VALUES (?, ?, ?, ?, ?)',
-      [id, currentDog.id, value, takenAt, glucoseNotes || null]
-    )
+    const savePromise = editingGlucoseId
+      ? db.runAsync(
+          'UPDATE glucose_readings SET value = ?, notes = ? WHERE id = ?',
+          [value, glucoseNotes || null, editingGlucoseId],
+        )
+      : db.runAsync(
+          'INSERT INTO glucose_readings (id, dogId, value, takenAt, notes) VALUES (?, ?, ?, ?, ?)',
+          [id, currentDog.id, value, takenAt, glucoseNotes || null],
+        );
+    savePromise
       .then(() => {
         const item: GlucoseReading = {
           id,
@@ -147,9 +230,12 @@ const DiabetesScreen: React.FC = () => {
           takenAt,
           notes: glucoseNotes || undefined,
         };
-        setGlucoseLogs((prev) => [item, ...prev]);
-        setGlucoseValue('');
-        setGlucoseNotes('');
+        setGlucoseLogs((prev) =>
+          editingGlucoseId
+            ? prev.map((log) => (log.id === editingGlucoseId ? item : log))
+            : [item, ...prev],
+        );
+        resetGlucoseForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save glucose reading.');
@@ -193,7 +279,10 @@ const DiabetesScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Insulin dose</Text>
+        <Text style={styles.cardTitle}>
+          {editingInsulinId ? 'Edit insulin dose' : 'Insulin dose'}
+        </Text>
+        <EditFormBar visible={!!editingInsulinId} onCancel={resetInsulinForm} />
         <TextInput
           style={styles.input}
           placeholder="Dose (units)"
@@ -229,12 +318,17 @@ const DiabetesScreen: React.FC = () => {
           onChangeText={setInsulinNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSaveInsulin}>
-          <Text style={styles.primaryButtonText}>Save insulin dose</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingInsulinId ? 'Save changes' : 'Save insulin dose'}
+          </Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Glucose reading</Text>
+        <Text style={styles.cardTitle}>
+          {editingGlucoseId ? 'Edit glucose reading' : 'Glucose reading'}
+        </Text>
+        <EditFormBar visible={!!editingGlucoseId} onCancel={resetGlucoseForm} />
         <TextInput
           style={styles.input}
           placeholder="Value (e.g. mg/dL)"
@@ -251,7 +345,9 @@ const DiabetesScreen: React.FC = () => {
           onChangeText={setGlucoseNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSaveGlucose}>
-          <Text style={styles.primaryButtonText}>Save reading</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingGlucoseId ? 'Save changes' : 'Save reading'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -263,16 +359,22 @@ const DiabetesScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent insulin doses</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {item.doseUnits} units –{' '}
-                {new Date(item.givenAt).toLocaleDateString()}
-              </Text>
-              {item.relationToMeal && (
-                <Text style={styles.listItemSub}>
-                  Relation to meal: {item.relationToMeal}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {item.doseUnits} units –{' '}
+                  {new Date(item.givenAt).toLocaleDateString()}
                 </Text>
-              )}
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                {item.relationToMeal && (
+                  <Text style={styles.listItemSub}>
+                    Relation to meal: {item.relationToMeal}
+                  </Text>
+                )}
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEditInsulin(item)}
+                onDelete={() => handleDeleteInsulin(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -288,10 +390,16 @@ const DiabetesScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent glucose readings</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {item.value} – {new Date(item.takenAt).toLocaleString()}
-              </Text>
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {item.value} – {new Date(item.takenAt).toLocaleString()}
+                </Text>
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEditGlucose(item)}
+                onDelete={() => handleDeleteGlucose(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -421,6 +529,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

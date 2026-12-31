@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { AnxietyLog, AnxietyTrigger } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const TRIGGERS: AnxietyTrigger[] = ['noise', 'separation', 'visitors', 'travel', 'vet', 'other'];
 
@@ -33,6 +34,40 @@ const AnxietyScreen: React.FC = () => {
   const [severity, setSeverity] = useState('');
   const [duration, setDuration] = useState('');
   const [notes, setNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setTrigger('noise');
+    setSeverity('');
+    setDuration('');
+    setNotes('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: AnxietyLog) => {
+    setEditingId(item.id);
+    setTrigger(item.trigger);
+    setSeverity(item.severity != null ? String(item.severity) : '');
+    setDuration(item.durationMinutes != null ? String(item.durationMinutes) : '');
+    setNotes(item.notes ?? '');
+  };
+
+  const handleDelete = (item: AnxietyLog) => {
+    confirmDeleteEntry(
+      `the anxiety episode from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM anxiety_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete anxiety log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -72,23 +107,25 @@ const AnxietyScreen: React.FC = () => {
     const sevVal = Number.isFinite(sev) && sev >= 1 && sev <= 5 ? Math.round(sev) : null;
     const dur = Number(duration);
     const durVal = Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : null;
-    const id = `anxiety_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `anxiety_${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      `INSERT INTO anxiety_logs
-        (id, dogId, trigger, severity, durationMinutes, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        trigger,
-        sevVal,
-        durVal,
-        createdAt,
-        notes || null,
-      ]
-    )
+    const values = [trigger, sevVal, durVal, notes || null];
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE anxiety_logs
+            SET trigger = ?, severity = ?, durationMinutes = ?, notes = ?
+            WHERE id = ?`,
+          [...values, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO anxiety_logs
+            (id, dogId, trigger, severity, durationMinutes, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [id, currentDog.id, trigger, sevVal, durVal, createdAt, notes || null],
+        );
+    savePromise
       .then(() => {
         const item: AnxietyLog = {
           id,
@@ -99,10 +136,12 @@ const AnxietyScreen: React.FC = () => {
           createdAt,
           notes: notes || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
-        setSeverity('');
-        setDuration('');
-        setNotes('');
+        setLogs((prev) =>
+          editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev],
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save anxiety log.');
@@ -139,7 +178,8 @@ const AnxietyScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>New episode</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Edit episode' : 'New episode'}</Text>
+        <EditFormBar visible={!!editingId} onCancel={resetForm} />
         <Text style={styles.sectionLabel}>Trigger</Text>
         <View style={styles.toggleRow}>
           {TRIGGERS.map((opt) => {
@@ -184,7 +224,9 @@ const AnxietyScreen: React.FC = () => {
           onChangeText={setNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-          <Text style={styles.primaryButtonText}>Save episode</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingId ? 'Save changes' : 'Save episode'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -196,18 +238,24 @@ const AnxietyScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent episodes</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {item.trigger} – {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {item.severity != null && (
-                <Text style={styles.listItemSub}>Severity: {item.severity}/5</Text>
-              )}
-              {item.durationMinutes != null && (
-                <Text style={styles.listItemSub}>
-                  Duration: {item.durationMinutes} minutes
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {item.trigger} – {new Date(item.createdAt).toLocaleDateString()}
                 </Text>
-              )}
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                {item.severity != null && (
+                  <Text style={styles.listItemSub}>Severity: {item.severity}/5</Text>
+                )}
+                {item.durationMinutes != null && (
+                  <Text style={styles.listItemSub}>
+                    Duration: {item.durationMinutes} minutes
+                  </Text>
+                )}
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -337,6 +385,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

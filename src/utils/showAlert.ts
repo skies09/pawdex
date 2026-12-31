@@ -12,6 +12,15 @@ export function showAlert(title: string, message?: string) {
   Alert.alert(title, message);
 }
 
+export function confirmDeleteEntry(itemLabel: string, onConfirm: () => void) {
+  showConfirm(
+    'Delete this entry?',
+    `Delete ${itemLabel}? This cannot be undone.`,
+    onConfirm,
+    { confirmLabel: 'Delete', cancelLabel: 'Keep' },
+  );
+}
+
 /** Confirm dialog that works on web (window.confirm) and native (Alert). */
 export function showConfirm(
   title: string,

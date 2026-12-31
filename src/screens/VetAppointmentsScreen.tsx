@@ -19,7 +19,8 @@ import { spacing } from "../theme/spacing";
 import { Button as AppButton } from "../components/ui/Button";
 import { BrandIcon } from "../components/BrandIcon";
 import { AppDateTimePicker } from "../components/AppDateTimePicker";
-import { showAlert, showConfirm } from "../utils/showAlert";
+import { confirmDeleteEntry, showAlert } from "../utils/showAlert";
+import { EditFormBar, LogItemActions } from "../components/LogItemActions";
 import type { VetAppointment } from "../types";
 
 function formatDateYYYYMMDD(date: Date): string {
@@ -50,6 +51,22 @@ const VetAppointmentsScreen: React.FC = () => {
 	);
 	const [appointmentReason, setAppointmentReason] = useState("");
 	const [saving, setSaving] = useState(false);
+	const [editingId, setEditingId] = useState<string | null>(null);
+
+	const resetForm = () => {
+		setAppointmentReason("");
+		setAppointmentDateObj(new Date());
+		setEditingId(null);
+	};
+
+	const startEdit = (appointment: VetAppointment) => {
+		setEditingId(appointment.id);
+		const parsed = new Date(`${appointment.appointmentDate}T00:00:00`);
+		setAppointmentDateObj(
+			Number.isNaN(parsed.getTime()) ? new Date() : parsed,
+		);
+		setAppointmentReason(appointment.reason ?? "");
+	};
 
 	const loadAppointments = useCallback(async () => {
 		if (!currentDog?.id) {
@@ -98,27 +115,38 @@ const VetAppointmentsScreen: React.FC = () => {
 		}
 		const appointmentDate = formatDateYYYYMMDD(appointmentDateObj);
 		const reason = appointmentReason.trim() || null;
-		const id = `vetappt_${Date.now()}`;
-		const createdAt = new Date().toISOString();
+		const existing = editingId
+			? appointments.find((item) => item.id === editingId)
+			: undefined;
+		const id = editingId ?? `vetappt_${Date.now()}`;
+		const createdAt = existing?.createdAt ?? new Date().toISOString();
 		setSaving(true);
 		try {
 			const db = getDb();
-			await db.runAsync(
-				`INSERT INTO vet_appointments
+			if (editingId) {
+				await db.runAsync(
+					`UPDATE vet_appointments
+           SET appointmentDate = ?, reason = ?
+           WHERE id = ?`,
+					[appointmentDate, reason, editingId],
+				);
+			} else {
+				await db.runAsync(
+					`INSERT INTO vet_appointments
           (id, dogId, appointmentDate, appointmentTime, reason, notes, createdAt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				[
-					id,
-					currentDog.id,
-					appointmentDate,
-					null,
-					reason,
-					null,
-					createdAt,
-				],
-			);
-			setAppointmentReason("");
-			setAppointmentDateObj(new Date());
+					[
+						id,
+						currentDog.id,
+						appointmentDate,
+						null,
+						reason,
+						null,
+						createdAt,
+					],
+				);
+			}
+			resetForm();
 			await loadAppointments();
 		} catch {
 			showAlert("Error", "Could not save the appointment.");
@@ -128,9 +156,8 @@ const VetAppointmentsScreen: React.FC = () => {
 	};
 
 	const handleRemove = (appointment: VetAppointment) => {
-		showConfirm(
-			"Remove appointment?",
-			`Remove the visit on ${formatAppointmentDate(appointment.appointmentDate)}?`,
+		confirmDeleteEntry(
+			`the visit on ${formatAppointmentDate(appointment.appointmentDate)}`,
 			async () => {
 				try {
 					const db = getDb();
@@ -138,12 +165,12 @@ const VetAppointmentsScreen: React.FC = () => {
 						"DELETE FROM vet_appointments WHERE id = ?",
 						[appointment.id],
 					);
+					if (editingId === appointment.id) resetForm();
 					await loadAppointments();
 				} catch {
-					showAlert("Error", "Could not remove the appointment.");
+					showAlert("Error", "Could not delete the appointment.");
 				}
 			},
-			{ confirmLabel: "Remove", cancelLabel: "Keep" },
 		);
 	};
 
@@ -199,30 +226,20 @@ const VetAppointmentsScreen: React.FC = () => {
 											"Vet appointment"}
 									</Text>
 								</View>
-								<TouchableOpacity
-									onPress={() => handleRemove(item)}
-									hitSlop={{
-										top: 10,
-										bottom: 10,
-										left: 10,
-										right: 10,
-									}}
-									accessibilityRole="button"
-									accessibilityLabel="Remove appointment"
-								>
-									<Ionicons
-										name="close-circle-outline"
-										size={22}
-										color={colors.textSecondary}
-									/>
-								</TouchableOpacity>
+								<LogItemActions
+									onEdit={() => startEdit(item)}
+									onDelete={() => handleRemove(item)}
+								/>
 							</View>
 						))}
 					</View>
 				)}
 
 				<View style={styles.formCard}>
-					<Text style={styles.formTitle}>Add a visit</Text>
+					<Text style={styles.formTitle}>
+						{editingId ? "Edit visit" : "Add a visit"}
+					</Text>
+					<EditFormBar visible={!!editingId} onCancel={resetForm} />
 					<AppDateTimePicker
 						mode="date"
 						label="Date"
@@ -238,7 +255,13 @@ const VetAppointmentsScreen: React.FC = () => {
 						onChangeText={setAppointmentReason}
 					/>
 					<AppButton
-						title={saving ? "Saving…" : "Save appointment"}
+						title={
+							saving
+								? "Saving…"
+								: editingId
+									? "Save changes"
+									: "Save appointment"
+						}
 						onPress={handleAdd}
 						disabled={saving || !currentDog}
 						style={styles.saveButton}

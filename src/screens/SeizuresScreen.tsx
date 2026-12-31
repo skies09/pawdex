@@ -21,7 +21,8 @@ import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
 import { spacing } from '../theme/spacing';
 import { Button as AppButton } from '../components/ui/Button';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const CLUSTER_WINDOW_HOURS = 24;
 const CLUSTER_THRESHOLD = 3;
@@ -39,6 +40,7 @@ const SeizuresScreen: React.FC = () => {
   const [manualDurationMins, setManualDurationMins] = useState('');
   const [manualDurationSecs, setManualDurationSecs] = useState('');
   const [manualNotes, setManualNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const loadSeizures = useCallback(async () => {
     if (!currentDog) {
@@ -86,11 +88,46 @@ const SeizuresScreen: React.FC = () => {
     setManualDurationMins('');
     setManualDurationSecs('');
     setManualNotes('');
+    setEditingId(null);
   };
 
   const closeManualForm = () => {
     resetManualForm();
     setShowManualForm(false);
+  };
+
+  const startEdit = (item: SeizureEvent) => {
+    if (running) {
+      showAlert(
+        'Timer running',
+        'Stop the seizure timer before editing an entry.',
+      );
+      return;
+    }
+    const duration = item.durationSeconds ?? 0;
+    setEditingId(item.id);
+    setManualStart(new Date(item.startTime));
+    setManualDurationMins(String(Math.floor(duration / 60)));
+    setManualDurationSecs(String(duration % 60));
+    setManualNotes(item.notes ?? '');
+    setShowManualForm(true);
+  };
+
+  const handleDelete = (item: SeizureEvent) => {
+    confirmDeleteEntry(
+      `the seizure from ${new Date(item.startTime).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM seizure_events WHERE id = ?', [item.id])
+          .then(() => {
+            setSeizures((prev) => prev.filter((event) => event.id !== item.id));
+            if (editingId === item.id) closeManualForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete seizure event.');
+          });
+      },
+    );
   };
 
   const startSeizure = () => {
@@ -144,6 +181,7 @@ const SeizuresScreen: React.FC = () => {
       );
       return;
     }
+    resetManualForm();
     setShowManualForm(true);
   };
 
@@ -161,20 +199,33 @@ const SeizuresScreen: React.FC = () => {
     }
     const start = manualStart;
     const end = new Date(start.getTime() + durationSeconds * 1000);
-    const id = `seizure_${Date.now()}`;
     const db = getDb();
     try {
-      await db.runAsync(
-        'INSERT INTO seizure_events (id, dogId, startTime, endTime, durationSeconds, notes) VALUES (?, ?, ?, ?, ?, ?)',
-        [
-          id,
-          currentDog.id,
-          start.toISOString(),
-          end.toISOString(),
-          durationSeconds,
-          manualNotes.trim() || null,
-        ]
-      );
+      if (editingId) {
+        await db.runAsync(
+          'UPDATE seizure_events SET startTime = ?, endTime = ?, durationSeconds = ?, notes = ? WHERE id = ?',
+          [
+            start.toISOString(),
+            end.toISOString(),
+            durationSeconds,
+            manualNotes.trim() || null,
+            editingId,
+          ]
+        );
+      } else {
+        const id = `seizure_${Date.now()}`;
+        await db.runAsync(
+          'INSERT INTO seizure_events (id, dogId, startTime, endTime, durationSeconds, notes) VALUES (?, ?, ?, ?, ?, ?)',
+          [
+            id,
+            currentDog.id,
+            start.toISOString(),
+            end.toISOString(),
+            durationSeconds,
+            manualNotes.trim() || null,
+          ]
+        );
+      }
       await loadSeizures();
       closeManualForm();
     } catch {
@@ -256,12 +307,17 @@ const SeizuresScreen: React.FC = () => {
               !showManualForm && running && styles.manualToggleDisabled,
             ]}
           >
-            {showManualForm ? 'Cancel manual entry' : 'Log manual entry'}
+            {showManualForm
+              ? editingId
+                ? 'Cancel edit'
+                : 'Cancel manual entry'
+              : 'Log manual entry'}
           </Text>
         </TouchableOpacity>
 
         {showManualForm && (
           <View style={styles.manualForm}>
+            <EditFormBar visible={!!editingId} onCancel={closeManualForm} />
             <AppDateTimePicker
               mode="datetime"
               value={manualStart}
@@ -309,7 +365,7 @@ const SeizuresScreen: React.FC = () => {
             />
 
             <AppButton
-              title="Save manual entry"
+              title={editingId ? 'Save changes' : 'Save manual entry'}
               onPress={saveManualEntry}
               variant="primary"
               size="large"
@@ -329,13 +385,19 @@ const SeizuresScreen: React.FC = () => {
         }
         renderItem={({ item }) => (
           <View style={styles.listItem}>
-            <Text style={styles.listItemTitle}>
-              {formatDuration(item.durationSeconds)} –{' '}
-              {new Date(item.startTime).toLocaleDateString()}
-            </Text>
-            <Text style={styles.listItemSub}>
-              Started at {new Date(item.startTime).toLocaleTimeString()}
-            </Text>
+            <View style={styles.listItemBody}>
+              <Text style={styles.listItemTitle}>
+                {formatDuration(item.durationSeconds)} –{' '}
+                {new Date(item.startTime).toLocaleDateString()}
+              </Text>
+              <Text style={styles.listItemSub}>
+                Started at {new Date(item.startTime).toLocaleTimeString()}
+              </Text>
+            </View>
+            <LogItemActions
+              onEdit={() => startEdit(item)}
+              onDelete={() => handleDelete(item)}
+            />
           </View>
         )}
         ListEmptyComponent={
@@ -528,6 +590,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

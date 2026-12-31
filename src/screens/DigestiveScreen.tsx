@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { StoolLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const DigestiveScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -34,6 +35,46 @@ const DigestiveScreen: React.FC = () => {
   const [diarrhea, setDiarrhea] = useState(false);
   const [appetite, setAppetite] = useState<'normal' | 'low' | 'none' | 'high' | ''>('');
   const [notes, setNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setStoolScore('');
+    setHasBlood(false);
+    setHasMucus(false);
+    setVomiting(false);
+    setDiarrhea(false);
+    setAppetite('');
+    setNotes('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: StoolLog) => {
+    setEditingId(item.id);
+    setStoolScore(item.stoolScore != null ? String(item.stoolScore) : '');
+    setHasBlood(!!item.hasBlood);
+    setHasMucus(!!item.hasMucus);
+    setVomiting(!!item.vomiting);
+    setDiarrhea(!!item.diarrhea);
+    setAppetite(item.appetite ?? '');
+    setNotes(item.notes ?? '');
+  };
+
+  const handleDelete = (item: StoolLog) => {
+    confirmDeleteEntry(
+      `the digestion log from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM stool_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete digestion log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -88,26 +129,44 @@ const DigestiveScreen: React.FC = () => {
     const scoreVal = Number(stoolScore);
     const score =
       Number.isFinite(scoreVal) && scoreVal >= 1 && scoreVal <= 7 ? Math.round(scoreVal) : null;
-    const id = `${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      `INSERT INTO stool_logs
-        (id, dogId, stoolScore, hasBlood, hasMucus, vomiting, diarrhea, appetite, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        score,
-        hasBlood ? 1 : 0,
-        hasMucus ? 1 : 0,
-        vomiting ? 1 : 0,
-        diarrhea ? 1 : 0,
-        appetite || null,
-        createdAt,
-        notes || null,
-      ]
-    )
+    const values = [
+      score,
+      hasBlood ? 1 : 0,
+      hasMucus ? 1 : 0,
+      vomiting ? 1 : 0,
+      diarrhea ? 1 : 0,
+      appetite || null,
+      notes || null,
+    ];
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE stool_logs
+            SET stoolScore = ?, hasBlood = ?, hasMucus = ?, vomiting = ?, diarrhea = ?, appetite = ?, notes = ?
+            WHERE id = ?`,
+          [...values, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO stool_logs
+            (id, dogId, stoolScore, hasBlood, hasMucus, vomiting, diarrhea, appetite, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            currentDog.id,
+            score,
+            hasBlood ? 1 : 0,
+            hasMucus ? 1 : 0,
+            vomiting ? 1 : 0,
+            diarrhea ? 1 : 0,
+            appetite || null,
+            createdAt,
+            notes || null,
+          ],
+        );
+    savePromise
       .then(() => {
         const item: StoolLog = {
           id,
@@ -121,14 +180,12 @@ const DigestiveScreen: React.FC = () => {
           createdAt,
           notes: notes || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
-        setStoolScore('');
-        setHasBlood(false);
-        setHasMucus(false);
-        setVomiting(false);
-        setDiarrhea(false);
-        setAppetite('');
-        setNotes('');
+        setLogs((prev) =>
+          editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev],
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save digestion log.');
@@ -167,7 +224,8 @@ const DigestiveScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>New log</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Edit log' : 'New log'}</Text>
+        <EditFormBar visible={!!editingId} onCancel={resetForm} />
         <TextInput
           style={styles.input}
           placeholder="Stool score (1–7)"
@@ -263,7 +321,9 @@ const DigestiveScreen: React.FC = () => {
           onChangeText={setNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-          <Text style={styles.primaryButtonText}>Save digestion log</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingId ? 'Save changes' : 'Save digestion log'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -275,22 +335,28 @@ const DigestiveScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent logs</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {item.stoolScore != null && (
-                <Text style={styles.listItemSub}>Stool score: {item.stoolScore}/7</Text>
-              )}
-              <Text style={styles.listItemSub}>
-                Blood: {item.hasBlood ? 'yes' : 'no'} · Mucus: {item.hasMucus ? 'yes' : 'no'}
-              </Text>
-              <Text style={styles.listItemSub}>
-                Vomiting: {item.vomiting ? 'yes' : 'no'} · Diarrhea: {item.diarrhea ? 'yes' : 'no'}
-              </Text>
-              {item.appetite && (
-                <Text style={styles.listItemSub}>Appetite: {item.appetite}</Text>
-              )}
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {new Date(item.createdAt).toLocaleDateString()}
+                </Text>
+                {item.stoolScore != null && (
+                  <Text style={styles.listItemSub}>Stool score: {item.stoolScore}/7</Text>
+                )}
+                <Text style={styles.listItemSub}>
+                  Blood: {item.hasBlood ? 'yes' : 'no'} · Mucus: {item.hasMucus ? 'yes' : 'no'}
+                </Text>
+                <Text style={styles.listItemSub}>
+                  Vomiting: {item.vomiting ? 'yes' : 'no'} · Diarrhea: {item.diarrhea ? 'yes' : 'no'}
+                </Text>
+                {item.appetite && (
+                  <Text style={styles.listItemSub}>Appetite: {item.appetite}</Text>
+                )}
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -438,6 +504,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

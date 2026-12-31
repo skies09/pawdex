@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { AllergyLog, AllergyTrigger } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const ALL_TRIGGERS: AllergyTrigger[] = ['food', 'pollen', 'fleas', 'environment', 'unknown'];
 
@@ -35,6 +36,44 @@ const AllergyScreen: React.FC = () => {
   const [selectedTriggers, setSelectedTriggers] = useState<AllergyTrigger[]>([]);
   const [skinLesions, setSkinLesions] = useState(false);
   const [earIssues, setEarIssues] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setItch('');
+    setBodyAreas('');
+    setNotes('');
+    setSelectedTriggers([]);
+    setSkinLesions(false);
+    setEarIssues(false);
+    setEditingId(null);
+  };
+
+  const startEdit = (item: AllergyLog) => {
+    setEditingId(item.id);
+    setItch(item.itchSeverity != null ? String(item.itchSeverity) : '');
+    setBodyAreas(item.bodyAreas ?? '');
+    setNotes(item.notes ?? '');
+    setSelectedTriggers(item.triggers ?? []);
+    setSkinLesions(!!item.skinLesions);
+    setEarIssues(!!item.earIssues);
+  };
+
+  const handleDelete = (item: AllergyLog) => {
+    confirmDeleteEntry(
+      `the allergy log from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM allergy_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete allergy log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -81,25 +120,42 @@ const AllergyScreen: React.FC = () => {
     const itchVal = Number(itch);
     const itchSeverity =
       Number.isFinite(itchVal) && itchVal >= 1 && itchVal <= 5 ? Math.round(itchVal) : null;
-    const id = `allergy_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `allergy_${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      `INSERT INTO allergy_logs
-        (id, dogId, itchSeverity, skinLesions, earIssues, bodyAreas, triggersJson, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        itchSeverity,
-        skinLesions ? 1 : 0,
-        earIssues ? 1 : 0,
-        bodyAreas || null,
-        JSON.stringify(selectedTriggers),
-        createdAt,
-        notes || null,
-      ]
-    )
+    const values = [
+      itchSeverity,
+      skinLesions ? 1 : 0,
+      earIssues ? 1 : 0,
+      bodyAreas || null,
+      JSON.stringify(selectedTriggers),
+      notes || null,
+    ];
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE allergy_logs
+            SET itchSeverity = ?, skinLesions = ?, earIssues = ?, bodyAreas = ?, triggersJson = ?, notes = ?
+            WHERE id = ?`,
+          [...values, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO allergy_logs
+            (id, dogId, itchSeverity, skinLesions, earIssues, bodyAreas, triggersJson, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            currentDog.id,
+            itchSeverity,
+            skinLesions ? 1 : 0,
+            earIssues ? 1 : 0,
+            bodyAreas || null,
+            JSON.stringify(selectedTriggers),
+            createdAt,
+            notes || null,
+          ],
+        );
+    savePromise
       .then(() => {
         const item: AllergyLog = {
           id,
@@ -112,13 +168,12 @@ const AllergyScreen: React.FC = () => {
           createdAt,
           notes: notes || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
-        setItch('');
-        setBodyAreas('');
-        setNotes('');
-        setSelectedTriggers([]);
-        setSkinLesions(false);
-        setEarIssues(false);
+        setLogs((prev) =>
+          editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev],
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save allergy log.');
@@ -155,7 +210,8 @@ const AllergyScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>New flare-up</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Edit flare-up' : 'New flare-up'}</Text>
+        <EditFormBar visible={!!editingId} onCancel={resetForm} />
         <TextInput
           style={styles.input}
           placeholder="Itch severity (1–5)"
@@ -222,7 +278,9 @@ const AllergyScreen: React.FC = () => {
           onChangeText={setNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-          <Text style={styles.primaryButtonText}>Save flare-up</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingId ? 'Save changes' : 'Save flare-up'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -234,25 +292,31 @@ const AllergyScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent flare-ups</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {item.itchSeverity != null && (
-                <Text style={styles.listItemSub}>Itch: {item.itchSeverity}/5</Text>
-              )}
-              <Text style={styles.listItemSub}>
-                Skin lesions: {item.skinLesions ? 'yes' : 'no'} · Ear issues:{' '}
-                {item.earIssues ? 'yes' : 'no'}
-              </Text>
-              {item.triggers.length > 0 && (
-                <Text style={styles.listItemSub}>
-                  Triggers: {item.triggers.join(', ')}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {new Date(item.createdAt).toLocaleDateString()}
                 </Text>
-              )}
-              {item.bodyAreas && (
-                <Text style={styles.listItemSub}>Areas: {item.bodyAreas}</Text>
-              )}
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+                {item.itchSeverity != null && (
+                  <Text style={styles.listItemSub}>Itch: {item.itchSeverity}/5</Text>
+                )}
+                <Text style={styles.listItemSub}>
+                  Skin lesions: {item.skinLesions ? 'yes' : 'no'} · Ear issues:{' '}
+                  {item.earIssues ? 'yes' : 'no'}
+                </Text>
+                {item.triggers.length > 0 && (
+                  <Text style={styles.listItemSub}>
+                    Triggers: {item.triggers.join(', ')}
+                  </Text>
+                )}
+                {item.bodyAreas && (
+                  <Text style={styles.listItemSub}>Areas: {item.bodyAreas}</Text>
+                )}
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -408,6 +472,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

@@ -55,6 +55,11 @@ type DailyScheduleOptions = {
   minute: number;
 };
 
+export async function cancelScheduledNotification(identifier: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => undefined);
+}
+
 /** Schedule a repeating daily reminder at the given local time. */
 export async function scheduleDailyNotification({
   identifier,

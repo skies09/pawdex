@@ -15,13 +15,15 @@ import { useDogContext } from "../context/DogContext";
 import { Medication, Vaccination } from "../types";
 import { colors } from "../theme/colors";
 import { textStyles } from '../theme/typography';
+import { BrandIcon } from "../components/BrandIcon";
+import { AppDateTimePicker } from "../components/AppDateTimePicker";
+import { confirmDeleteEntry, showAlert } from "../utils/showAlert";
+import { EditFormBar, LogItemActions } from "../components/LogItemActions";
 import {
+	cancelScheduledNotification,
 	ensureNotificationPermissions,
 	scheduleDailyNotification,
 } from "../services/notifications";
-import { BrandIcon } from "../components/BrandIcon";
-import { AppDateTimePicker } from "../components/AppDateTimePicker";
-import { showAlert } from "../utils/showAlert";
 
 type MedsTab = "meds" | "vaccines";
 
@@ -71,6 +73,87 @@ const MedsScreen: React.FC = () => {
 	const [addVaccineForDogId, setAddVaccineForDogId] = useState<string | null>(
 		currentDogId,
 	);
+	const [editingMedId, setEditingMedId] = useState<string | null>(null);
+	const [editingVaccineId, setEditingVaccineId] = useState<string | null>(null);
+
+	const resetMedForm = () => {
+		setName("");
+		setDose("");
+		setUnit("mg");
+		setNotes("");
+		setEditingMedId(null);
+		const now = new Date();
+		setTimeObj(
+			new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 0, 0),
+		);
+	};
+
+	const resetVaccineForm = () => {
+		setVaccineName("");
+		setVaccineNotes("");
+		setVaccineDateObj(new Date());
+		setEditingVaccineId(null);
+	};
+
+	const startEditMed = (item: Medication) => {
+		setEditingMedId(item.id);
+		setName(item.name);
+		setDose(String(item.dose));
+		setUnit(item.unit);
+		setNotes(item.notes ?? "");
+		setAddMedForDogId(item.dogId);
+		const times = item.timesOfDayJson ? JSON.parse(item.timesOfDayJson) : [];
+		const timeValue = typeof times[0] === "string" ? times[0] : "08:00";
+		const [hour, minute] = timeValue.split(":").map((part: string) => Number(part));
+		const next = new Date();
+		next.setHours(
+			Number.isFinite(hour) ? hour : 8,
+			Number.isFinite(minute) ? minute : 0,
+			0,
+			0,
+		);
+		setTimeObj(next);
+	};
+
+	const startEditVaccine = (item: Vaccination) => {
+		setEditingVaccineId(item.id);
+		setVaccineName(item.vaccineName);
+		setVaccineNotes(item.notes ?? "");
+		setAddVaccineForDogId(item.dogId);
+		const parsed = new Date(`${item.vaccineDate}T00:00:00`);
+		setVaccineDateObj(Number.isNaN(parsed.getTime()) ? new Date() : parsed);
+	};
+
+	const handleDeleteMed = (item: Medication) => {
+		confirmDeleteEntry(item.name, () => {
+			const db = getDb();
+			db.runAsync("DELETE FROM medications WHERE id = ?", [item.id])
+				.then(async () => {
+					setMeds((prev) => prev.filter((med) => med.id !== item.id));
+					if (editingMedId === item.id) resetMedForm();
+					await cancelScheduledNotification(item.id);
+				})
+				.catch(() => {
+					showAlert("Error", "Could not delete medication.");
+				});
+		});
+	};
+
+	const handleDeleteVaccine = (item: Vaccination) => {
+		confirmDeleteEntry(item.vaccineName, () => {
+			const db = getDb();
+			db.runAsync("DELETE FROM vaccinations WHERE id = ?", [item.id])
+				.then(() => {
+					setVaccines((prev) =>
+						prev.filter((vaccine) => vaccine.id !== item.id),
+					);
+					if (editingVaccineId === item.id) resetVaccineForm();
+				})
+				.catch(() => {
+					showAlert("Error", "Could not delete vaccine.");
+				});
+		});
+	};
 
 	useEffect(() => {
 		setAddMedForDogId((prev) => currentDogId ?? prev);
@@ -170,48 +253,68 @@ const MedsScreen: React.FC = () => {
 		}
 
 		const trimmedNotes = notes.trim() || null;
-		const id = `med_${Date.now()}`;
+		const existing = editingMedId
+			? meds.find((med) => med.id === editingMedId)
+			: undefined;
+		const id = editingMedId ?? `med_${Date.now()}`;
 		const db = getDb();
 		const timesOfDayJson = JSON.stringify([time]);
-		const today = new Date().toISOString().slice(0, 10);
+		const today = existing?.startDate ?? new Date().toISOString().slice(0, 10);
+		const dogId = existing?.dogId ?? dogForMed.id;
 
 		try {
-			await db.runAsync(
-				"INSERT INTO medications (id, dogId, name, dose, unit, scheduleType, timesOfDayJson, startDate, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-				[
-					id,
-					dogForMed.id,
-					trimmedName,
-					numericDose,
-					trimmedUnit,
-					"times-per-day",
-					timesOfDayJson,
-					today,
-					trimmedNotes,
-				],
-			);
+			if (editingMedId) {
+				await db.runAsync(
+					"UPDATE medications SET name = ?, dose = ?, unit = ?, timesOfDayJson = ?, notes = ? WHERE id = ?",
+					[
+						trimmedName,
+						numericDose,
+						trimmedUnit,
+						timesOfDayJson,
+						trimmedNotes,
+						editingMedId,
+					],
+				);
+			} else {
+				await db.runAsync(
+					"INSERT INTO medications (id, dogId, name, dose, unit, scheduleType, timesOfDayJson, startDate, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+					[
+						id,
+						dogId,
+						trimmedName,
+						numericDose,
+						trimmedUnit,
+						"times-per-day",
+						timesOfDayJson,
+						today,
+						trimmedNotes,
+					],
+				);
+			}
 			const item: Medication = {
 				id,
-				dogId: dogForMed.id,
+				dogId,
 				name: trimmedName,
 				dose: numericDose,
 				unit: trimmedUnit,
-				scheduleType: "times-per-day",
+				scheduleType: existing?.scheduleType ?? "times-per-day",
 				timesOfDayJson,
 				startDate: today,
 				notes: trimmedNotes,
 			};
-			if (dogForMed.id === currentDog?.id) {
-				setMeds((prev) => [...prev, item]);
+			if (dogId === currentDog?.id) {
+				setMeds((prev) =>
+					editingMedId
+						? prev.map((med) => (med.id === editingMedId ? item : med))
+						: [...prev, item],
+				);
 			}
 		} catch {
 			showAlert("Error", "Could not save medication.");
 			return;
 		}
 
-		setName("");
-		setDose("");
-		setNotes("");
+		resetMedForm();
 
 		await ensureNotificationPermissions();
 		await scheduleDailyNotification({
@@ -253,41 +356,64 @@ const MedsScreen: React.FC = () => {
 			return;
 		}
 
-		const id = `vax_${Date.now()}`;
-		const createdAt = new Date().toISOString();
+		const existing = editingVaccineId
+			? vaccines.find((vaccine) => vaccine.id === editingVaccineId)
+			: undefined;
+		const id = editingVaccineId ?? `vax_${Date.now()}`;
+		const createdAt = existing?.createdAt ?? new Date().toISOString();
+		const dogId = existing?.dogId ?? dogForVaccine.id;
 		const db = getDb();
 		try {
-			await db.runAsync(
-				"INSERT INTO vaccinations (id, dogId, vaccineName, vaccineDate, notes, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
-				[
-					id,
-					dogForVaccine.id,
-					trimmedName,
-					trimmedDate,
-					vaccineNotes.trim() || null,
-					createdAt,
-				],
-			);
+			if (editingVaccineId) {
+				await db.runAsync(
+					"UPDATE vaccinations SET vaccineName = ?, vaccineDate = ?, notes = ? WHERE id = ?",
+					[
+						trimmedName,
+						trimmedDate,
+						vaccineNotes.trim() || null,
+						editingVaccineId,
+					],
+				);
+			} else {
+				await db.runAsync(
+					"INSERT INTO vaccinations (id, dogId, vaccineName, vaccineDate, notes, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+					[
+						id,
+						dogId,
+						trimmedName,
+						trimmedDate,
+						vaccineNotes.trim() || null,
+						createdAt,
+					],
+				);
+			}
 
 			const item: Vaccination = {
 				id,
-				dogId: dogForVaccine.id,
+				dogId,
 				vaccineName: trimmedName,
 				vaccineDate: trimmedDate,
 				notes: vaccineNotes.trim() || null,
 				createdAt,
 			};
-			if (dogForVaccine.id === currentDog?.id) {
-				setVaccines((prev) => [item, ...prev]);
+			if (dogId === currentDog?.id) {
+				setVaccines((prev) => {
+					const next = editingVaccineId
+						? prev.map((vaccine) =>
+								vaccine.id === editingVaccineId ? item : vaccine,
+							)
+						: [item, ...prev];
+					return next.sort((a, b) =>
+						b.vaccineDate.localeCompare(a.vaccineDate),
+					);
+				});
 			}
 		} catch {
 			showAlert("Error", "Could not save vaccine date.");
 			return;
 		}
 
-		setVaccineName("");
-		setVaccineNotes("");
-		setVaccineDateObj(new Date());
+		resetVaccineForm();
 	};
 
 	return (
@@ -361,22 +487,28 @@ const MedsScreen: React.FC = () => {
 							}
 							renderItem={({ item }) => (
 								<View style={styles.listItem}>
-									<Text style={styles.listItemTitle}>
-										{item.name} – {item.dose} {item.unit}
-									</Text>
-									{item.timesOfDayJson && (
-										<Text style={styles.listItemSub}>
-											At:{" "}
-											{JSON.parse(
-												item.timesOfDayJson,
-											).join(", ")}
+									<View style={styles.listItemBody}>
+										<Text style={styles.listItemTitle}>
+											{item.name} – {item.dose} {item.unit}
 										</Text>
-									)}
-									{!!item.notes && (
-										<Text style={styles.listItemSub}>
-											Note: {item.notes}
-										</Text>
-									)}
+										{item.timesOfDayJson && (
+											<Text style={styles.listItemSub}>
+												At:{" "}
+												{JSON.parse(
+													item.timesOfDayJson,
+												).join(", ")}
+											</Text>
+										)}
+										{!!item.notes && (
+											<Text style={styles.listItemSub}>
+												Note: {item.notes}
+											</Text>
+										)}
+									</View>
+									<LogItemActions
+										onEdit={() => startEditMed(item)}
+										onDelete={() => handleDeleteMed(item)}
+									/>
 								</View>
 							)}
 							ListEmptyComponent={
@@ -388,8 +520,14 @@ const MedsScreen: React.FC = () => {
 
 						<View style={styles.card}>
 							<Text style={styles.cardTitle}>
-								Add a medication
+								{editingMedId
+									? "Edit medication"
+									: "Add a medication"}
 							</Text>
+							<EditFormBar
+								visible={!!editingMedId}
+								onCancel={resetMedForm}
+							/>
 							{dogs.length >= 1 && (
 								<View style={styles.forDogRow}>
 									<Text style={styles.forDogLabel}>
@@ -478,7 +616,9 @@ const MedsScreen: React.FC = () => {
 								onPress={handleAdd}
 							>
 								<Text style={styles.primaryButtonText}>
-									Save and schedule
+									{editingMedId
+										? "Save changes"
+										: "Save and schedule"}
 								</Text>
 							</TouchableOpacity>
 						</View>
@@ -497,14 +637,20 @@ const MedsScreen: React.FC = () => {
 							}
 							renderItem={({ item }) => (
 								<View style={styles.listItem}>
-									<Text style={styles.listItemTitle}>
-										{item.vaccineName} – {item.vaccineDate}
-									</Text>
-									{!!item.notes && (
-										<Text style={styles.listItemSub}>
-											{item.notes}
+									<View style={styles.listItemBody}>
+										<Text style={styles.listItemTitle}>
+											{item.vaccineName} – {item.vaccineDate}
 										</Text>
-									)}
+										{!!item.notes && (
+											<Text style={styles.listItemSub}>
+												{item.notes}
+											</Text>
+										)}
+									</View>
+									<LogItemActions
+										onEdit={() => startEditVaccine(item)}
+										onDelete={() => handleDeleteVaccine(item)}
+									/>
 								</View>
 							)}
 							ListEmptyComponent={
@@ -515,7 +661,15 @@ const MedsScreen: React.FC = () => {
 						/>
 
 						<View style={styles.card}>
-							<Text style={styles.cardTitle}>Add a vaccine</Text>
+							<Text style={styles.cardTitle}>
+								{editingVaccineId
+									? "Edit vaccine"
+									: "Add a vaccine"}
+							</Text>
+							<EditFormBar
+								visible={!!editingVaccineId}
+								onCancel={resetVaccineForm}
+							/>
 							{dogs.length >= 1 && (
 								<View style={styles.forDogRow}>
 									<Text style={styles.forDogLabel}>
@@ -588,7 +742,9 @@ const MedsScreen: React.FC = () => {
 								onPress={handleAddVaccine}
 							>
 								<Text style={styles.primaryButtonText}>
-									Save vaccine date
+									{editingVaccineId
+										? "Save changes"
+										: "Save vaccine date"}
 								</Text>
 							</TouchableOpacity>
 						</View>
@@ -668,6 +824,11 @@ const styles = StyleSheet.create({
 		paddingVertical: 8,
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: colors.border,
+		flexDirection: "row",
+		alignItems: "flex-start",
+	},
+	listItemBody: {
+		flex: 1,
 	},
 	listItemTitle: {
 		fontSize: 14,

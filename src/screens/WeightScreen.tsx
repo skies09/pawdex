@@ -25,7 +25,8 @@ import {
   toKg,
   type WeightUnit,
 } from '../utils/weightUnits';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const WeightScreen: React.FC = () => {
   const { currentDog, updateDog } = useDogContext();
@@ -34,7 +35,42 @@ const WeightScreen: React.FC = () => {
   const [weight, setWeight] = useState('');
   const [note, setNote] = useState('');
   const [logs, setLogs] = useState<WeightLog[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const weightUnit = normalizeWeightUnit(currentDog?.weightUnit);
+
+  const sortNewestFirst = (items: WeightLog[]) =>
+    [...items].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+  const resetForm = () => {
+    setWeight('');
+    setNote('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: WeightLog) => {
+    setEditingId(item.id);
+    setWeight(formatWeightValue(item.weightKg, weightUnit));
+    setNote(item.note ?? '');
+  };
+
+  const handleDelete = (item: WeightLog) => {
+    confirmDeleteEntry(
+      `the weight log from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM weight_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => sortNewestFirst(prev.filter((log) => log.id !== item.id)));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete weight log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -86,13 +122,20 @@ const WeightScreen: React.FC = () => {
       return;
     }
     const weightKg = toKg(numeric, weightUnit);
-    const id = `weight_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `weight_${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
-    db.runAsync(
-      'INSERT INTO weight_logs (id, dogId, weightKg, createdAt, note) VALUES (?, ?, ?, ?, ?)',
-      [id, currentDog.id, weightKg, createdAt, note || null]
-    )
+    const savePromise = editingId
+      ? db.runAsync(
+          'UPDATE weight_logs SET weightKg = ?, note = ? WHERE id = ?',
+          [weightKg, note || null, editingId],
+        )
+      : db.runAsync(
+          'INSERT INTO weight_logs (id, dogId, weightKg, createdAt, note) VALUES (?, ?, ?, ?, ?)',
+          [id, currentDog.id, weightKg, createdAt, note || null],
+        );
+    savePromise
       .then(() => {
         const item: WeightLog = {
           id,
@@ -101,9 +144,14 @@ const WeightScreen: React.FC = () => {
           createdAt,
           note,
         };
-        setLogs((prev) => [item, ...prev]);
-        setWeight('');
-        setNote('');
+        setLogs((prev) =>
+          sortNewestFirst(
+            editingId
+              ? prev.map((log) => (log.id === editingId ? item : log))
+              : [item, ...prev],
+          ),
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save weight log.');
@@ -157,7 +205,7 @@ const WeightScreen: React.FC = () => {
                 <BrandIcon name="weight" size={34} />
               </View>
               <View style={styles.cardTitleBlock}>
-                <Text style={styles.cardTitle}>Log weight</Text>
+                <Text style={styles.cardTitle}>{editingId ? 'Edit weight' : 'Log weight'}</Text>
                 <Text style={styles.cardSubtitle}>
                   {currentDog
                     ? `Weight in ${weightUnit} for ${currentDog.name}`
@@ -165,6 +213,7 @@ const WeightScreen: React.FC = () => {
                 </Text>
               </View>
             </View>
+            <EditFormBar visible={!!editingId} onCancel={resetForm} />
             <View style={styles.weightRow}>
               <TextInput
                 style={[styles.input, styles.weightInput]}
@@ -219,7 +268,9 @@ const WeightScreen: React.FC = () => {
               onChangeText={setNote}
             />
             <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-              <Text style={styles.primaryButtonText}>Save weight</Text>
+              <Text style={styles.primaryButtonText}>
+                {editingId ? 'Save changes' : 'Save weight'}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -231,13 +282,19 @@ const WeightScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent weights</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {formatWeight(item.weightKg, weightUnit)}
-              </Text>
-              <Text style={styles.listItemSub}>
-                {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {item.note ? <Text style={styles.listItemNote}>{item.note}</Text> : null}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {formatWeight(item.weightKg, weightUnit)}
+                </Text>
+                <Text style={styles.listItemSub}>
+                  {new Date(item.createdAt).toLocaleDateString()}
+                </Text>
+                {item.note ? <Text style={styles.listItemNote}>{item.note}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -424,6 +481,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

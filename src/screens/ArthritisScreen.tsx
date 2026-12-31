@@ -20,7 +20,8 @@ import { useDogContext } from '../context/DogContext';
 import { MobilityLog } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const ArthritisScreen: React.FC = () => {
   const { currentDog } = useDogContext();
@@ -33,6 +34,44 @@ const ArthritisScreen: React.FC = () => {
   const [walk, setWalk] = useState('');
   const [pain, setPain] = useState('');
   const [notes, setNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setStiffness('');
+    setStairs('');
+    setJumping('');
+    setWalk('');
+    setPain('');
+    setNotes('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: MobilityLog) => {
+    setEditingId(item.id);
+    setStiffness(item.stiffnessOnWaking != null ? String(item.stiffnessOnWaking) : '');
+    setStairs(item.stairsDifficulty != null ? String(item.stairsDifficulty) : '');
+    setJumping(item.jumpingDifficulty != null ? String(item.jumpingDifficulty) : '');
+    setWalk(item.walkTolerance != null ? String(item.walkTolerance) : '');
+    setPain(item.overallPain != null ? String(item.overallPain) : '');
+    setNotes(item.notes ?? '');
+  };
+
+  const handleDelete = (item: MobilityLog) => {
+    confirmDeleteEntry(
+      `the mobility check-in from ${new Date(item.createdAt).toLocaleDateString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM mobility_logs WHERE id = ?', [item.id])
+          .then(() => {
+            setLogs((prev) => prev.filter((log) => log.id !== item.id));
+            if (editingId === item.id) resetForm();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete mobility log.');
+          });
+      },
+    );
+  };
 
   useEffect(() => {
     if (!currentDog) {
@@ -75,31 +114,31 @@ const ArthritisScreen: React.FC = () => {
       if (!Number.isFinite(num) || num < 1 || num > 5) return null;
       return Math.round(num);
     };
-    const id = `mobility_${Date.now()}`;
-    const createdAt = new Date().toISOString();
+    const existing = editingId ? logs.find((log) => log.id === editingId) : undefined;
+    const id = editingId ?? `mobility_${Date.now()}`;
+    const createdAt = existing?.createdAt ?? new Date().toISOString();
     const db = getDb();
     const stiffnessVal = parse(stiffness);
     const stairsVal = parse(stairs);
     const jumpingVal = parse(jumping);
     const walkVal = parse(walk);
     const painVal = parse(pain);
+    const values = [stiffnessVal, stairsVal, jumpingVal, walkVal, painVal, notes || null];
 
-    db.runAsync(
-      `INSERT INTO mobility_logs
-        (id, dogId, stiffnessOnWaking, stairsDifficulty, jumpingDifficulty, walkTolerance, overallPain, createdAt, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        currentDog.id,
-        stiffnessVal,
-        stairsVal,
-        jumpingVal,
-        walkVal,
-        painVal,
-        createdAt,
-        notes || null,
-      ]
-    )
+    const savePromise = editingId
+      ? db.runAsync(
+          `UPDATE mobility_logs
+            SET stiffnessOnWaking = ?, stairsDifficulty = ?, jumpingDifficulty = ?, walkTolerance = ?, overallPain = ?, notes = ?
+            WHERE id = ?`,
+          [...values, editingId],
+        )
+      : db.runAsync(
+          `INSERT INTO mobility_logs
+            (id, dogId, stiffnessOnWaking, stairsDifficulty, jumpingDifficulty, walkTolerance, overallPain, createdAt, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, currentDog.id, ...values.slice(0, 5), createdAt, notes || null],
+        );
+    savePromise
       .then(() => {
         const item: MobilityLog = {
           id,
@@ -112,13 +151,12 @@ const ArthritisScreen: React.FC = () => {
           createdAt,
           notes: notes || undefined,
         };
-        setLogs((prev) => [item, ...prev]);
-        setStiffness('');
-        setStairs('');
-        setJumping('');
-        setWalk('');
-        setPain('');
-        setNotes('');
+        setLogs((prev) =>
+          editingId
+            ? prev.map((log) => (log.id === editingId ? item : log))
+            : [item, ...prev],
+        );
+        resetForm();
       })
       .catch(() => {
         showAlert('Error', 'Could not save mobility log.');
@@ -163,7 +201,8 @@ const ArthritisScreen: React.FC = () => {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>New check-in</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Edit check-in' : 'New check-in'}</Text>
+        <EditFormBar visible={!!editingId} onCancel={resetForm} />
         <TextInput
           style={styles.input}
           placeholder="Stiffness on waking (1–5)"
@@ -212,7 +251,9 @@ const ArthritisScreen: React.FC = () => {
           onChangeText={setNotes}
         />
         <TouchableOpacity style={styles.primaryButton} onPress={handleSave}>
-          <Text style={styles.primaryButtonText}>Save check-in</Text>
+          <Text style={styles.primaryButtonText}>
+            {editingId ? 'Save changes' : 'Save check-in'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -224,15 +265,21 @@ const ArthritisScreen: React.FC = () => {
           ListHeaderComponent={<Text style={styles.listTitle}>Recent check-ins</Text>}
           renderItem={({ item }) => (
             <View style={styles.listItem}>
-              <Text style={styles.listItemTitle}>
-                {new Date(item.createdAt).toLocaleDateString()}
-              </Text>
-              {renderScore('Stiffness', item.stiffnessOnWaking)}
-              {renderScore('Stairs', item.stairsDifficulty)}
-              {renderScore('Jumping', item.jumpingDifficulty)}
-              {renderScore('Walk', item.walkTolerance)}
-              {renderScore('Pain', item.overallPain)}
-              {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              <View style={styles.listItemBody}>
+                <Text style={styles.listItemTitle}>
+                  {new Date(item.createdAt).toLocaleDateString()}
+                </Text>
+                {renderScore('Stiffness', item.stiffnessOnWaking)}
+                {renderScore('Stairs', item.stairsDifficulty)}
+                {renderScore('Jumping', item.jumpingDifficulty)}
+                {renderScore('Walk', item.walkTolerance)}
+                {renderScore('Pain', item.overallPain)}
+                {item.notes ? <Text style={styles.listItemNote}>{item.notes}</Text> : null}
+              </View>
+              <LogItemActions
+                onEdit={() => startEdit(item)}
+                onDelete={() => handleDelete(item)}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -329,6 +376,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,

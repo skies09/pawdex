@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   FlatList,
   ScrollView,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -18,7 +19,8 @@ import { BreathingCheck } from '../types';
 import { colors } from '../theme/colors';
 import { fonts, textStyles } from '../theme/typography';
 import { Button as AppButton } from '../components/ui/Button';
-import { showAlert } from '../utils/showAlert';
+import { confirmDeleteEntry, showAlert } from '../utils/showAlert';
+import { EditFormBar, LogItemActions } from '../components/LogItemActions';
 
 const BREATH_COUNT_WINDOW_SECONDS = 30;
 
@@ -32,6 +34,8 @@ const BreathingScreen: React.FC = () => {
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [breathCount, setBreathCount] = useState(0);
   const [checks, setChecks] = useState<BreathingCheck[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBreaths, setEditBreaths] = useState('');
 
   const secondsLeft = Math.max(0, BREATH_COUNT_WINDOW_SECONDS - secondsElapsed);
   const bpmResult = breathCount * 2; // 30 sec × 2 = breaths per minute
@@ -121,6 +125,64 @@ const BreathingScreen: React.FC = () => {
     setSecondsElapsed(0);
   };
 
+  const resetEdit = () => {
+    setEditingId(null);
+    setEditBreaths('');
+  };
+
+  const startEdit = (item: BreathingCheck) => {
+    setEditingId(item.id);
+    setEditBreaths(String(item.breathsPerMinute));
+  };
+
+  const saveEdit = () => {
+    if (!editingId) return;
+    const breaths = Number(editBreaths);
+    if (!Number.isFinite(breaths) || breaths <= 0) {
+      showAlert('Enter rate', 'Please enter a positive breathing rate.');
+      return;
+    }
+    const breathsPerMinute = Math.round(breaths);
+    const existing = checks.find((check) => check.id === editingId);
+    if (!existing) {
+      resetEdit();
+      return;
+    }
+    const db = getDb();
+    db.runAsync('UPDATE breathing_checks SET breathsPerMinute = ? WHERE id = ?', [
+      breathsPerMinute,
+      editingId,
+    ])
+      .then(() => {
+        setChecks((prev) =>
+          prev.map((check) =>
+            check.id === editingId ? { ...check, breathsPerMinute } : check,
+          ),
+        );
+        resetEdit();
+      })
+      .catch(() => {
+        showAlert('Error', 'Could not save breathing check.');
+      });
+  };
+
+  const handleDelete = (item: BreathingCheck) => {
+    confirmDeleteEntry(
+      `the breathing check from ${new Date(item.createdAt).toLocaleString()}`,
+      () => {
+        const db = getDb();
+        db.runAsync('DELETE FROM breathing_checks WHERE id = ?', [item.id])
+          .then(() => {
+            setChecks((prev) => prev.filter((check) => check.id !== item.id));
+            if (editingId === item.id) resetEdit();
+          })
+          .catch(() => {
+            showAlert('Error', 'Could not delete breathing check.');
+          });
+      },
+    );
+  };
+
   const formatTime = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -198,6 +260,27 @@ const BreathingScreen: React.FC = () => {
         </View>
       )}
 
+      {editingId ? (
+        <View style={styles.editCard}>
+          <Text style={styles.editCardTitle}>Edit breathing check</Text>
+          <EditFormBar visible onCancel={resetEdit} />
+          <TextInput
+            style={styles.editInput}
+            placeholder="Breaths/min"
+            placeholderTextColor={colors.textSecondary}
+            keyboardType="numeric"
+            value={editBreaths}
+            onChangeText={setEditBreaths}
+          />
+          <TouchableOpacity style={styles.editSaveButton} onPress={saveEdit}>
+            <Text style={styles.editSaveButtonText}>Save changes</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.editCancelButton} onPress={resetEdit}>
+            <Text style={styles.editCancelButtonText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <FlatList
         data={checks}
         keyExtractor={(item) => item.id}
@@ -206,10 +289,16 @@ const BreathingScreen: React.FC = () => {
         ListHeaderComponent={<Text style={styles.listTitle}>Recent checks</Text>}
         renderItem={({ item }) => (
           <View style={styles.listItem}>
-            <Text style={styles.listItemTitle}>{item.breathsPerMinute} breaths/min</Text>
-            <Text style={styles.listItemSub}>
-              {new Date(item.createdAt).toLocaleString()}
-            </Text>
+            <View style={styles.listItemBody}>
+              <Text style={styles.listItemTitle}>{item.breathsPerMinute} breaths/min</Text>
+              <Text style={styles.listItemSub}>
+                {new Date(item.createdAt).toLocaleString()}
+              </Text>
+            </View>
+            <LogItemActions
+              onEdit={() => startEdit(item)}
+              onDelete={() => handleDelete(item)}
+            />
           </View>
         )}
         ListEmptyComponent={
@@ -342,10 +431,58 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     marginBottom: 8,
   },
+  editCard: {
+    backgroundColor: colors.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    marginBottom: 16,
+  },
+  editCardTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: 8,
+  },
+  editInput: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    backgroundColor: colors.cardBackground,
+    color: colors.textPrimary,
+    marginBottom: 8,
+  },
+  editSaveButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  editSaveButtonText: {
+    color: colors.textOnPrimary,
+    fontWeight: '600',
+  },
+  editCancelButton: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  editCancelButtonText: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
   listItem: {
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  listItemBody: {
+    flex: 1,
   },
   listItemTitle: {
     fontSize: 14,
