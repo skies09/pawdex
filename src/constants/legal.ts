@@ -4,8 +4,8 @@ export const LEGAL = {
 	privacyPolicyUrl: "https://pawdex-app.web.app/privacy",
 	supportUrl: "https://pawdex-app.web.app/support",
 	legalUrl: "https://pawdex-app.web.app/legal",
-	/** Placeholder until the live mailbox is confirmed. */
-	supportEmail: "contact@pawdex.com",
+	/** Support inbox for feedback and privacy questions. */
+	supportEmail: "pawdex.contact@gmail.com",
 	appName: "PawDex",
 	disclaimer:
 		"PawDex is for tracking your dog’s health notes and history so you can share them with your vet. It is not veterinary advice, not a diagnosis, and not a substitute for professional care. If anything about your dog concerns you, seek medical advice from your vet straight away.",
@@ -49,7 +49,7 @@ export const LEGAL = {
 		},
 		{
 			title: "Questions?",
-			body: "We’re happy to help. Use Settings → Send feedback, or email us at contact@pawdex.com.",
+			body: "We’re happy to help. Use Settings → Send feedback, or email us at pawdex.contact@gmail.com.",
 		},
 	],
 };
